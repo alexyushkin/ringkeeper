@@ -1,7 +1,7 @@
 """The api's supervisor applies settings live; retention keeps summaries and the audit log."""
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -35,8 +35,12 @@ class Recorder:
 
 
 @pytest.fixture
-def supervised(database_url: str, monkeypatch: pytest.MonkeyPatch) -> tuple[Supervisor, Recorder]:
-    bridges, routers = Recorder(), Recorder()
+def supervised(
+    database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[Supervisor, Recorder]]:
+    """A supervisor whose children are stand-ins, all stopped afterwards. A real scheduler left
+    running here would go on looking at every later test's routines on a shared database."""
+    bridges, routers, schedulers = Recorder(), Recorder(), Recorder()
 
     def fake_bridge(_self: Supervisor, settings: Settings) -> Callable[[threading.Event], None]:
         return bridges.make(settings)
@@ -44,10 +48,18 @@ def supervised(database_url: str, monkeypatch: pytest.MonkeyPatch) -> tuple[Supe
     def fake_router(_self: Supervisor, settings: Settings) -> Callable[[threading.Event], None]:
         return routers.make(settings)
 
+    def fake_scheduler(_self: Supervisor, settings: Settings) -> Callable[[threading.Event], None]:
+        return schedulers.make(settings)
+
     monkeypatch.setattr(Supervisor, "_bridge", fake_bridge)
     monkeypatch.setattr(Supervisor, "_router", fake_router)
+    monkeypatch.setattr(Supervisor, "_scheduler", fake_scheduler)
     monkeypatch.setenv("RINGKEEPER_ROUTER", "1")
-    return Supervisor(get_settings()), bridges
+    supervisor = Supervisor(get_settings())
+    yield supervisor, bridges
+    for child in supervisor.children.values():
+        if child.stop is not None:
+            child.stop.set()
 
 
 def change(**values: object) -> None:
