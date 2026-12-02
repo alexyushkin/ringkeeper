@@ -48,5 +48,6 @@ One page per kind of connection: where to get its key, what it can do, what wait
 - [Plaid (read-only bank data)](plaid.md)
 - [Gmail (app password, connections made before Mailbox)](gmail.md)
 - [Twilio (texts and calls)](twilio.md)
+- [Slack (a client's workspace, for routines)](slack-workspace.md)
 - [Add-on tools (MCP servers)](add-on-tools.md)
 - [Google (Gmail, Calendar, Drive, Sheets)](google.md)

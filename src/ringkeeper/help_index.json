@@ -111,13 +111,13 @@
 "doc": "agents-and-routines",
 "anchor": "routines",
 "title": "Routines",
-"text": "A routine runs one agent with a prompt (**Routines › New routine**: the project, then its agent; you can create the agent right there): - **On a schedule:** every day, weekdays, chosen days, monthly or every few hours, at a time in your time zone. After the computer slept, one run makes up for the missed ones. - **When something happens:** a new email matching a search, an event in Stripe (an invoice paid, a payment failed), a new Airtable record, a file added to the project's folder, or its webhook being called (on this computer only). Or something going wrong: see Automation watch below. - **By hand:** Run now. New routines start paused, with **Test run**. Each run is an ordinary task: reads run, changes wait for your approval like any other. Limits per run (steps, minutes, a dollar cap with an API key) and runs per day keep it in check. Pause one routine, a project's, or all of them (also from the tray). Templates to start from. When something happens: draft a reply when a client writes, thank a client when an invoice is paid, tell me when a payment fails, fix a failed automation, a new-lead follow-up draft. On a schedule: daily digest, weekly report, data sync check. Below them are recipes: an agent with its routines, from the starters, a file or a link."
+"text": "A routine runs one agent with a prompt (**Routines › New routine**: the project, then its agent; you can create the agent right there): - **On a schedule:** every day, weekdays, chosen days, monthly or every few hours, at a time in your time zone. After the computer slept, one run makes up for the missed ones. - **When something happens:** a new email matching a search, an event in Stripe (an invoice paid, a payment failed), a message in a client's Slack channel, a new Airtable record, a file added to the project's folder, or its webhook being called (on this computer only). Or something going wrong: see Automation watch below. - **By hand:** Run now. New routines start paused, with **Test run**. Each run is an ordinary task: reads run, changes wait for your approval like any other. Limits per run (steps, minutes, a dollar cap with an API key) and runs per day keep it in check. Pause one routine, a project's, or all of them (also from the tray). Templates to start from. When something happens: draft a reply when a client writes, thank a client when an invoice is paid, tell me when a payment fails, fix a failed automation, a new-lead follow-up draft. On a schedule: daily digest, weekly report, data sync check. Below them are recipes: an agent with its routines, from the starters, a file or a link."
 },
 {
 "doc": "agents-and-routines",
 "anchor": "how-a-routine-notices-new-email-or-a-payment",
 "title": "How a routine notices new email or a payment",
-"text": "Ringkeeper looks at the client's own account every 2 minutes, reading only, and remembers where it left off. So nothing is missed between looks, and nothing that happened runs a routine twice, even if Ringkeeper restarts. What's already there when you turn a routine on doesn't count, and neither does what happened while it was paused. - **Email:** each new message in the Google account. If the app was off for more than about a week, Gmail can't say what's new since; Ringkeeper then looks at the last two days once and starts again from there. - **Mail the account sent itself doesn't count**, so a routine that sends email can't set itself off. - **Stripe:** each new event in the client's Stripe account, read with a restricted key that can only read events. **Which events** takes Stripe's names (`invoice.paid`, or `charge.*`); empty is every one. - Several routines can watch the same account: it's looked at once, and each routine decides for itself. - Each routine also has a limit per day, and can have one per hour."
+"text": "Ringkeeper looks at the client's own account every 2 minutes, reading only, and remembers where it left off. So nothing is missed between looks, and nothing that happened runs a routine twice, even if Ringkeeper restarts. What's already there when you turn a routine on doesn't count, and neither does what happened while it was paused. - **Email:** each new message in the Google account. If the app was off for more than about a week, Gmail can't say what's new since; Ringkeeper then looks at the last two days once and starts again from there. - **Mail the account sent itself doesn't count**, so a routine that sends email can't set itself off. - **Stripe:** each new event in the client's Stripe account, read with a restricted key that can only read events. **Which events** takes Stripe's names (`invoice.paid`, or `charge.*`); empty is every one. - **Slack:** each new message in one channel of the client's workspace, read by a read-only app made there. Invite it to the channel first: `/invite @Ringkeeper`. - Several routines can watch the same account: it's looked at once, and each routine decides for itself. - Each routine also has a limit per day, and can have one per hour."
 },
 {
 "doc": "agents-and-routines",
@@ -1972,6 +1972,36 @@
 "anchor": "webhooks-server-installs",
 "title": "Webhooks (server installs)",
 "text": "Polling needs nothing from Stripe. A server that Stripe can reach can also be sent each event as it happens: 1. In Stripe, open **Developers**, then **Webhooks**, and add an endpoint: `https://<your server>/hooks/stripe/<connection ID>/events`, with the events you want. 2. Copy its **signing secret** (`whsec_...`) into the connection's **Webhook signing secret**. Every call is checked against that secret and must be under five minutes old; anything else gets \"not found\". An event that arrives by webhook and is also found by the next check runs a routine once. The desktop app isn't reachable from the internet, so it only polls. To reach a server, see Webhooks on a server install (a Cloudflare Tunnel is the easiest free way)."
+},
+{
+"doc": "services/slack-workspace",
+"anchor": "",
+"title": "Slack (a client's workspace)",
+"text": "For routines that start when someone posts in one of a client's Slack channels: a question in #support, a new lead in #sales. It reads through a small Slack app made in the client's own workspace. That app can only read, and only the channels it's invited to. This isn't Ringkeeper's own Slack for approvals and results, which is yours: that's under **Settings › Notifications**."
+},
+{
+"doc": "services/slack-workspace",
+"anchor": "making-the-app-one-link",
+"title": "Making the app (one link)",
+"text": "1. In Ringkeeper, add **Slack** from the catalog and choose **Open it**. The link opens Slack's **Create New App** with everything filled in. 2. Pick the client's workspace and choose **Create**, then **Install to Workspace** and **Allow**. You need to be allowed to add apps there; if not, send the link to the client's Slack admin. 3. Copy the **Bot User OAuth Token** (it starts `xoxb-`) from **OAuth & Permissions** into the connection in Ringkeeper. The Test button says which workspace it reached. The app is the client's own, made in their workspace and not shared through Slack's Marketplace, so it keeps Slack's normal limits for reading channels."
+},
+{
+"doc": "services/slack-workspace",
+"anchor": "invite-it-to-each-channel",
+"title": "Invite it to each channel",
+"text": "The app reads only channels it's a member of. In Slack, open each channel a routine should watch and type: ``` /invite @Ringkeeper ``` Until then, the routine's page says the app isn't in that channel, and how to invite it."
+},
+{
+"doc": "services/slack-workspace",
+"anchor": "what-it-can-do",
+"title": "What it can do",
+"text": "- **Read:** which workspace and app this is, the channels it can see, messages in channels it's in, and a member's name and email. - **Change:** nothing. The app has no permission to post or edit, so nothing it does can set off a routine by itself."
+},
+{
+"doc": "services/slack-workspace",
+"anchor": "routines",
+"title": "Routines",
+"text": "Choose **When something happens**, then **Someone posts in a Slack channel**, this connection and the channel (`#support`). The channel is checked every 2 minutes. Each new message starts one run, with `{{event.what}}` (\"Anna Lee in #support: Can you help with the export?\"), `{{event.text}}`, `{{event.from}}`, `{{event.sender}}` (their email), `{{event.channel}}` and `{{event.link}}`. Joins, leaves, edits and deletions aren't new messages. **Posted by** takes an email or `@acme.example`, and **It mentions** a word in the message. **Check match** shows the channel's latest message and whether it would run."
 },
 {
 "doc": "services/clover",

@@ -33,6 +33,7 @@ PAGES = (
     "services/quickbooks", "services/xero", "services/wave", "services/businesscentral",
     "services/bill", "services/shopify", "services/ghost", "services/square",
     "services/helcim", "services/lemonsqueezy", "services/stripe-events",
+    "services/slack-workspace",
     "services/clover", "services/braintree",
     "services/plaid", "services/oracle", "services/cloud", "services/bluesky", "services/meta",
     "services/meta-ads",

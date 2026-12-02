@@ -26,7 +26,8 @@ project, then its agent; you can create the agent right there):
   hours, at a time in your time zone. After the computer slept, one run makes
   up for the missed ones.
 - **When something happens:** a new email matching a search, an event in
-  Stripe (an invoice paid, a payment failed), a new Airtable record, a file added
+  Stripe (an invoice paid, a payment failed), a message in a client's Slack
+  channel, a new Airtable record, a file added
   to the project's folder, or its webhook being called (on this computer only). Or something going wrong: see Automation watch below.
 - **By hand:** Run now.
 
@@ -57,6 +58,9 @@ was paused.
 - **Stripe:** each new event in the client's Stripe account, read with a
   [restricted key that can only read events](services/stripe-events.md). **Which
   events** takes Stripe's names (`invoice.paid`, or `charge.*`); empty is every one.
+- **Slack:** each new message in one channel of the client's workspace, read by a
+  [read-only app made there](services/slack-workspace.md). Invite it to the channel
+  first: `/invite @Ringkeeper`.
 - Several routines can watch the same account: it's looked at once, and each
   routine decides for itself.
 - Each routine also has a limit per day, and can have one per hour.
