@@ -46,4 +46,6 @@ event as it happens:
 
 Every call is checked against that secret and must be under five minutes old; anything else
 gets "not found". An event that arrives by webhook and is also found by the next check runs
-a routine once. The desktop app isn't reachable from the internet, so it only polls.
+a routine once. The desktop app isn't reachable from the internet, so it only polls. To
+reach a server, see [Webhooks on a server install](../webhooks.md) (a Cloudflare Tunnel is
+the easiest free way).

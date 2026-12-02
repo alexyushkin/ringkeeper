@@ -111,7 +111,7 @@ class Watch:
     usable: bool = True  # False: the project can't use this connection (nothing is kept)
 
 
-def _client_of(session: Session, project: Project, connection: str) -> str | None:
+def client_of(session: Session, project: Project, connection: str) -> str | None:
     """Whose events these are: the connection's owner. None: the project can't use it."""
     if not connection:
         return clients.key(project.owner)
@@ -144,7 +144,7 @@ def due_watches(session: Session, settings: Settings, now: datetime) -> list[Wat
         # A connection the project can't use still gets its look: the gateway refuses it,
         # the audit log says so, and the routine shows why it can't look. (Its events, if
         # any, would still go to no other client's routine: see `candidates`.)
-        client = _client_of(session, routine.project, key[1])
+        client = client_of(session, routine.project, key[1])
         if client is None:
             refused.add((clients.key(routine.project.owner), *key))
             client = clients.key(routine.project.owner)
@@ -368,7 +368,7 @@ def candidates(session: Session, row: TriggerEvent) -> list[Routine]:
     for routine in session.scalars(select(Routine).where(Routine.trigger == "event")):
         if watch_key(routine) != (row.source, row.connection, row.scope):
             continue
-        if _client_of(session, routine.project, row.connection) != row.client:
+        if client_of(session, routine.project, row.connection) != row.client:
             continue  # another client's routine never sees this client's events
         found.append(routine)
     return sorted(found, key=lambda r: r.created_at)

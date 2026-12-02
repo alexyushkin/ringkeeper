@@ -67,6 +67,7 @@ from ringkeeper.services import (
     clients,
     continuations,
     decisions,
+    dry_run,
     google_oauth,
     holds,
     instances,
@@ -472,15 +473,22 @@ async def _refuse_what_cant_be_kept(call: ToolCall) -> None:
     raise RefusalError(said, reason)
 
 
-async def _screened(call: ToolCall, spec: ToolSpec, target: Target) -> ToolCall:
-    if spec.screen is None:
-        return call
-    try:
-        return replace(call, args=await anyio.to_thread.run_sync(spec.screen, target, call.args))
-    except ToolError as error:
-        said = scrub(str(error))
-        await anyio.to_thread.run_sync(partial(_record, call, AuditOutcome.REFUSED, reason=said))
-        raise RefusalError(said, said) from None
+async def _screened(call: ToolCall, spec: ToolSpec, target: Target, is_write: bool) -> ToolCall:
+    """The call as the tool's own screen leaves it; refused in a routine's dry run if it
+    would change something."""
+    if spec.screen is not None:
+        try:
+            screened = await anyio.to_thread.run_sync(spec.screen, target, call.args)
+        except ToolError as error:
+            said = scrub(str(error))
+            await anyio.to_thread.run_sync(
+                partial(_record, call, AuditOutcome.REFUSED, reason=said)
+            )
+            raise RefusalError(said, said) from None
+        call = replace(call, args=screened)
+    if is_write or _saves_a_copy(call, spec):
+        await _refuse_in_a_dry_run(call, target)
+    return call
 
 
 def _which(call: ToolCall) -> str:
@@ -552,6 +560,21 @@ async def _browser_runs_here(call: ToolCall, config: JSON) -> bool:
     return await _db(partial(clients.owns_project, project=call.caller.project))
 
 
+async def _refuse_in_a_dry_run(call: ToolCall, target: Target) -> None:
+    """A routine's dry run changes nothing: a change is refused, saying what it would have
+    done, so the run carries on and reports it (services.dry_run)."""
+    if not await _db(partial(dry_run.session_is_dry, session_id=call.caller.session_id)):
+        return
+    would = dry_run.would_have(_which(call), target.name, call.args)
+    reason = f"dry run: {would}"
+    await anyio.to_thread.run_sync(partial(_record, call, AuditOutcome.REFUSED, reason=reason))
+    raise RefusalError(
+        f"Dry run, so nothing was changed: it {would}. Carry on as if it had worked, and list "
+        "it in what you would have done.",
+        reason,
+    )
+
+
 async def run_call(call: ToolCall, vault: Vault) -> JSON:
     """Run one gateway tool call through every check. Returns a scrubbed result."""
     adapter = ADAPTERS[call.service]
@@ -586,7 +609,7 @@ async def run_call(call: ToolCall, vault: Vault) -> JSON:
     if spec.classify is not None:
         is_write = spec.classify(target, call.args) is ToolKind.WRITE
 
-    call = await _screened(call, spec, target)
+    call = await _screened(call, spec, target, is_write)
 
     if scrub_obj(call.args) != call.args:
         # Held decisions keep args verbatim, so a secret must never get in there.

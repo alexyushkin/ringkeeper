@@ -35,8 +35,10 @@ reads run, changes wait for your approval like any other. Limits per run (steps,
 minutes, a dollar cap with an API key) and runs per day keep it in check. Pause
 one routine, a project's, or all of them (also from the tray).
 
-Templates to start from: fix a failed automation, daily digest, new-lead follow-up
-draft, weekly report, data sync check. Below them are [recipes](recipes.md): an agent with its
+Templates to start from. When something happens: draft a reply when a client writes,
+thank a client when an invoice is paid, tell me when a payment fails, fix a failed
+automation, a new-lead follow-up draft. On a schedule: daily digest, weekly report, data
+sync check. Below them are [recipes](recipes.md): an agent with its
 routines, from the starters, a file or a link.
 
 ### How a routine notices new email or a payment
@@ -58,6 +60,41 @@ was paused.
 - Several routines can watch the same account: it's looked at once, and each
   routine decides for itself.
 - Each routine also has a limit per day, and can have one per hour.
+
+### Only when: filters
+
+A routine that starts on an email or a Stripe event can narrow it, in plain words, and
+every one you fill in must match:
+
+- **From** (or **The customer's email** for Stripe): an address, or `@acme.example` for
+  anyone there. Several, separated by commas.
+- **The subject contains** (email): `invoice`.
+- **The amount is over** (Stripe): `500`.
+- **Which events** (Stripe): `invoice.paid`, or `charge.*`.
+- **It mentions**: a word anywhere in the subject or the text.
+- **Runs an hour, at most**: on top of the daily limit, so a burst can't run it 50 times.
+
+### Trying it: Check match, dry run, event log
+
+On a routine's page, under **When this happens**:
+
+- **Check match** reads the latest real event this trigger would see (the newest email,
+  the newest Stripe event) and says whether the routine would run on it, and why: "the
+  sender (billing@contoso.example) isn't @northwind.example". It only reads, and no AI
+  runs, so it's free.
+- **Dry run on it** then runs the routine on that event for real, except that nothing
+  changes: reading works, and anything it would send, save, pay or delete is refused and
+  listed as what it would have done. It costs what a run costs, and counts toward the
+  client's monthly cap, but not toward the routine's daily limit. It works while the
+  routine is paused.
+- **The event log** lists what the trigger saw since it was turned on, newest first, each
+  with **ran** (and a link to the run) or **skipped** and why: paused, before it was
+  turned on, sent by the account itself, a filter, or a limit.
+- The section's first line says when it last started a run, how many runs events started,
+  and when it last looked. If the last look failed, it says why.
+
+Server installs can also take webhooks, so a routine hears sooner: see
+[Webhooks on a server install](webhooks.md).
 
 ## Automation watch
 

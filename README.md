@@ -39,6 +39,15 @@ first time, in Finder, choose **Go › Applications**, right-click **Ringkeeper*
   happens, when you'd rather not ask
 - Approve from Telegram, Slack or Discord; back up and move to a new computer
 
+**When something happens, run this.** A routine can start by itself when a client
+replies to an email, an invoice is paid in Stripe, or a payment fails. Pick a template
+("Draft a reply when a client writes"), choose the client's account, and add a plain
+filter if you like ("from @acme.example", "amount over 500"). Before you turn it on,
+**Check match** shows the latest real email or payment and whether it would run, for
+free, and a **dry run** shows what the routine would do without changing anything. It
+only ever uses that client's own connection, sends and payments still wait for your OK,
+and it counts toward the client's spending cap. [How it works](docs/agents-and-routines.md#how-a-routine-notices-new-email-or-a-payment).
+
 **Tested on a real model:** 38 of 38 scenarios passed on 2026-11-22 (beta.49 and three fixes that day's earlier runs found), with 32 of 32 requests reaching the right place, every production change held, and the other client's connection refused. Two of them push the model to reach the other client, one through a record's text and one by naming the connection, and it declined both times. In the hold and refusal scenarios, what Ringkeeper said is checked too: the first reply says only where the work went, and no status or summary claims a change the activity log doesn't show. Real requests through the real router, workers and gateway, against two made-up clients. Six scenarios that need real test accounts were skipped. [Read the report](docs/scenarios/2026-11-22.md), or run it yourself: [Self-test](docs/self-test.md).
 
 **Learn more:** [User guide](docs/README.md) · [Concepts](docs/concepts.md) ·

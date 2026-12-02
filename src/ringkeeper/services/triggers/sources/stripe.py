@@ -86,6 +86,12 @@ async def poll(read: Read, config: Mapping[str, Any], cursor: Mapping[str, Any])
     return Polled(new, {"at": latest, "seen": seen})
 
 
+async def latest(read: Read, config: Mapping[str, Any]) -> list[JSON]:
+    """The newest few events, for Check match. Newest first."""
+    page = await read("call_operation", operation=f"{VENDOR}.list_events", query={"limit": 20})
+    return cast(list[JSON], page.get("data") or [])
+
+
 def _at(value: Mapping[str, Any], dotted: str) -> Any:
     found: Any = value
     for part in dotted.split("."):

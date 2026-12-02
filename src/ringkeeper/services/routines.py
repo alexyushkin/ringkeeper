@@ -32,7 +32,15 @@ from ringkeeper.config import Settings
 from ringkeeper.errors import NotFoundError, RuleViolationError
 from ringkeeper.models import AuthMode, Project, Routine, RoutineRun, Task
 from ringkeeper.schedules import catch_up, describe, next_after, parse
-from ringkeeper.services import agents, client_month, paging, projects, tasks, triggers
+from ringkeeper.services import (
+    agents,
+    client_month,
+    dry_run,
+    paging,
+    projects,
+    tasks,
+    triggers,
+)
 from ringkeeper.services.runtime import effective
 from ringkeeper.services.triggers import pipeline
 from ringkeeper.services.triggers.base import Event
@@ -55,6 +63,35 @@ TEMPLATES: dict[str, dict[str, Any]] = {
         "run again anything that sends messages or charges money.",
         "trigger": "event",
         "event": {"source": "n8n"},
+    },
+    "client-replied": {
+        "name": "Draft a reply when a client writes",
+        "prompt": "{{event.from}} wrote: {{event.subject}}\n\n{{event.preview}}\n\nRead the "
+        "whole thread ({{event.link}}) and draft a short, friendly reply for my review. Save "
+        "it as a draft; don't send anything.",
+        "trigger": "event",
+        "event": {"source": "gmail", "filters": {"sender": ""}},
+        "max_runs_per_hour": 10,
+    },
+    "invoice-paid": {
+        "name": "Thank a client when an invoice is paid",
+        "prompt": "{{event.what}} {{event.link}}\n\nDraft a short thank-you email to "
+        "{{event.customer}} for my review. Save it as a draft; don't send anything.",
+        "trigger": "event",
+        "event": {"source": "stripe", "filters": {"event_type": "invoice.paid"}},
+        "max_runs_per_hour": 10,
+    },
+    "payment-failed": {
+        "name": "Tell me when a payment fails",
+        "prompt": "{{event.what}} {{event.link}}\n\nLook up the customer and what failed, "
+        "and write me a short note: who, how much, why if Stripe says, and what to do next. "
+        "Read only; change nothing.",
+        "trigger": "event",
+        "event": {
+            "source": "stripe",
+            "filters": {"event_type": "invoice.payment_failed, payment_intent.payment_failed"},
+        },
+        "notify": "channels",
     },
     "daily-digest": {
         "name": "Daily digest",
@@ -408,11 +445,12 @@ def start_run(
         routine_id=routine.id, trigger=trigger, event_key=event_key, event=event,
         missed=missed, due_at=due_at, created_at=now,
     )  # fmt: skip
-    if trigger != "test" and runs_today(session, routine, now) >= routine.max_runs_per_day:
+    counted = trigger not in ("test", dry_run.TRIGGER)  # tries, not runs
+    if counted and runs_today(session, routine, now) >= routine.max_runs_per_day:
         run.skipped = f"today's limit of {routine.max_runs_per_day} runs was reached"
         return record(session, run)
     hourly = routine.max_runs_per_hour
-    if trigger != "test" and hourly and runs_last_hour(session, routine, now) >= hourly:
+    if counted and hourly and runs_last_hour(session, routine, now) >= hourly:
         run.skipped = f"this hour's limit of {hourly} run{'s' if hourly != 1 else ''} was reached"
         return record(session, run)
     current = effective(session, settings)
@@ -429,7 +467,8 @@ def start_run(
         return started
     task = tasks.create_task(
         session, settings, project=routine.project.name,
-        prompt=render(routine, now=now, event=event, missed=missed),
+        prompt=render(routine, now=now, event=event, missed=missed)
+        + (dry_run.NOTE if trigger == dry_run.TRIGGER else ""),
         max_turns=routine.max_steps, max_runtime_s=routine.max_minutes * 60,
         budget_usd=budget, outcome=f"Routine: {routine.name}", agent_id=routine.agent_id,
     )  # fmt: skip

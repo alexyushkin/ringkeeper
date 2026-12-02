@@ -20,7 +20,23 @@ publishes it as the release notes and the app shows it with the update.
   choose it in the routine. **Which events** narrows it to `invoice.paid`, or every
   `charge.*`. A server install can also take Stripe's signed webhooks, so a routine
   hears sooner; an event that comes both ways runs once.
-- **A limit per hour** for routines that start on events, next to the daily one.
+- **Check match and dry run.** On a routine that starts when something happens,
+  **Check match** shows the latest real event and whether the routine would run on
+  it, and why, for free (no AI runs). **Dry run on it** then runs the routine on that
+  event without changing anything: what it would have sent, saved or paid is listed
+  instead.
+- **An event log on each routine**: what its trigger saw, and whether it ran or why
+  it was skipped. The routine page also says when it last ran on an event, how many
+  times, and when it last looked.
+- **Filters in plain words** for email and Stripe triggers: from an address or
+  domain, the subject contains, the amount is over, which Stripe events, it mentions.
+  The new-routine picker starts with "When this happens" templates: draft a reply
+  when a client writes, thank a client when an invoice is paid, tell me when a
+  payment fails.
+- **Webhooks on a server install**, with a Cloudflare Tunnel example that sends only
+  `/hooks/` through.
+- **A limit per hour** for routines that start on events, next to the daily one. The
+  routine form shows it.
 - **Fix: an email trigger's `{{event.snippet}}` was always empty.** It now has the
   start of the message, also as `{{event.preview}}`.
 

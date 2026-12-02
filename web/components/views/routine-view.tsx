@@ -8,7 +8,7 @@ import { useState } from "react";
 import type { AgentData } from "@/components/agents";
 import { DecisionCard, type Decision } from "@/components/decision-card";
 import { Markdown } from "@/components/markdown";
-import { RoutineForm, RunStatus, TRIGGER, type RoutineData, type Run } from "@/components/routines";
+import { RoutineForm, RunStatus, TRIGGER, type RoutineData, type Run, type TriggerNumbers } from "@/components/routines";
 import { Alert, Badge, Button, Card, Code, ConfirmButton, Details, Empty, Loading, Section, money, timeAgo } from "@/components/ui";
 import { LoadMore } from "@/components/tidy";
 import { api, useApi, useLive, usePaged } from "@/lib/client/api";
@@ -109,6 +109,8 @@ export function RoutineView({ id }: { id: string }) {
         </Section>
       ) : null}
 
+      {r.trigger === "event" ? <TriggerSection id={id} numbers={r.trigger_numbers ?? null} onRan={() => runs.reload()} /> : null}
+
       {r.pushed_path ? (
         <Section id="stripe-webhook" title="Stripe webhook" summary="Optional, sooner than every 2 minutes">
           <p className="text-sm text-muted">
@@ -161,5 +163,154 @@ export function RoutineView({ id }: { id: string }) {
         <Code>{r.prompt}</Code>
       </Details>
     </>
+  );
+}
+
+interface Look {
+  found: boolean;
+  passes: boolean;
+  why: string;
+  note: string | null;
+  what: string | null;
+  type: string | null;
+  occurred_at: string | null;
+}
+
+interface LoggedEvent {
+  id: string;
+  at: string;
+  type: string;
+  what: string | null;
+  link: string | null;
+  result: "ran" | "skipped" | "waiting";
+  why: string;
+  task: string | null;
+}
+
+/** An event routine's trigger: its numbers, Check match (free: the latest real event and
+ * why it passes or not), an optional dry run on that event, and the event log. */
+function TriggerSection({ id, numbers, onRan }: { id: string; numbers: TriggerNumbers | null; onRan: () => void }) {
+  const log = useApi<LoggedEvent[]>(`routines/${id}/events`);
+  const [look, setLook] = useState<Look | null>(null);
+  const [busy, setBusy] = useState<"check" | "dry" | null>(null);
+  const [dry, setDry] = useState<{ task_id: string | null; skipped: string | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useLive((event) => {
+    if (event.type === "task") log.reload();
+  });
+
+  async function checkMatch() {
+    setBusy("check");
+    setError(null);
+    setDry(null);
+    try {
+      setLook(await api<Look>(`routines/${id}/check`, { json: {} }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function dryRun() {
+    setBusy("dry");
+    setError(null);
+    try {
+      setDry(await api<{ task_id: string | null; skipped: string | null }>(`routines/${id}/dry-run`, { json: {} }));
+      onRan();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const events = log.data ?? [];
+  return (
+    <Section id="trigger" title="When this happens" summary={numbers?.fired_at ? `last ran ${timeAgo(numbers.fired_at)}` : "hasn't run on an event yet"}>
+      {numbers ? (
+        <p className="text-sm text-muted">
+          {numbers.fired_at ? `Last started a run ${timeAgo(numbers.fired_at)}` : "Hasn't started a run yet"} · {numbers.event_runs} {numbers.event_runs === 1 ? "run" : "runs"} from events
+          {numbers.looked_at ? ` · looked ${timeAgo(numbers.looked_at)}` : ""}
+        </p>
+      ) : null}
+      {numbers?.error ? <Alert>Last look: {numbers.error}</Alert> : null}
+
+      <div className="flex flex-wrap gap-2">
+        <Button kind="secondary" disabled={busy !== null} onClick={checkMatch}>
+          {busy === "check" ? "Checking…" : "Check match"}
+        </Button>
+        {look?.found ? (
+          <Button kind="ghost" disabled={busy !== null} onClick={dryRun}>
+            {busy === "dry" ? "Starting…" : "Dry run on it"}
+          </Button>
+        ) : null}
+      </div>
+      <p className="text-xs text-muted">Check match reads the latest real event and says whether it would run, and why. It's free: no AI runs. A dry run then runs the routine on that event, reading only: anything it would change is refused and listed instead. It costs what a run costs.</p>
+      {error ? <Alert>{error}</Alert> : null}
+      {look ? (
+        <div className="rounded-xl bg-sunken p-3 text-sm">
+          {look.found ? (
+            <>
+              <p className="font-medium">{look.what}</p>
+              <p className="text-xs text-muted">
+                {look.type}
+                {look.occurred_at ? ` · ${new Date(look.occurred_at).toLocaleString()}` : ""}
+              </p>
+              <p className="mt-2">
+                {look.passes ? <Badge tone="good">would run</Badge> : <Badge tone="warn">wouldn&apos;t run</Badge>} {look.why}
+              </p>
+              {look.note ? <p className="mt-1 text-xs text-muted">{look.note}</p> : null}
+            </>
+          ) : (
+            <p>{look.why}</p>
+          )}
+        </div>
+      ) : null}
+      {dry ? (
+        dry.task_id ? (
+          <Alert tone="good">
+            Dry run started: <Link href={taskHref(dry.task_id)}>its task</Link> lists what it would have done.
+          </Alert>
+        ) : (
+          <Alert>Not started: {dry.skipped}</Alert>
+        )
+      ) : null}
+
+      <Details label={`Event log (${events.length}${events.length === 50 ? "+" : ""})`}>
+        {events.length ? (
+          <ul className="space-y-2 text-sm">
+            {events.map((e) => (
+              <li key={e.id} className="rounded-lg border border-line p-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {e.result === "ran" ? <Badge tone="good">ran</Badge> : e.result === "waiting" ? <Badge>waiting</Badge> : <Badge tone="warn">skipped</Badge>}
+                  <span className="font-medium">{e.what ?? e.type}</span>
+                  <span className="text-xs text-muted">{timeAgo(e.at)}</span>
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  {e.why}
+                  {e.task ? (
+                    <>
+                      {" · "}
+                      <Link href={taskHref(e.task)}>the run</Link>
+                    </>
+                  ) : null}
+                  {e.link ? (
+                    <>
+                      {" · "}
+                      <a className="underline" href={e.link} target="_blank" rel="noreferrer">
+                        open
+                      </a>
+                    </>
+                  ) : null}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>Nothing yet. What happens after the trigger is on shows here, with what this routine did about it and why.</Empty>
+        )}
+      </Details>
+    </Section>
   );
 }
