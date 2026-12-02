@@ -273,6 +273,7 @@ const SIGN_IN_WORDS: Record<string, string[]> = {
 const MARKS: Record<string, [string, string, string]> = {
   browser: ["PW", "#2ead33", "#fff"], // Playwright: its initials on its green
   twilio: ["T", "#f22f46", "#fff"],
+  slack: ["S", "#4a154b", "#fff"], // a client's Slack workspace: initials until its brand terms are settled
   retell: ["R", "#6d28d9", "#fff"],
   mailbox: ["@", "#2563eb", "#fff"],
   smtp: ["@", "#0f766e", "#fff"],

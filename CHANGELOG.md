@@ -20,6 +20,10 @@ publishes it as the release notes and the app shows it with the update.
   choose it in the routine. **Which events** narrows it to `invoice.paid`, or every
   `charge.*`. A server install can also take Stripe's signed webhooks, so a routine
   hears sooner; an event that comes both ways runs once.
+- **Routines can start when someone posts in a client's Slack channel.** One link
+  makes a small read-only Slack app in the client's own workspace; paste its bot token,
+  invite it to the channel (`/invite @Ringkeeper`), and choose the channel in the
+  routine. It can't post, so it can't set a routine off by itself.
 - **Check match and dry run.** On a routine that starts when something happens,
   **Check match** shows the latest real event and whether the routine would run on
   it, and why, for free (no AI runs). **Dry run on it** then runs the routine on that

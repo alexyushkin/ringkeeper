@@ -40,7 +40,8 @@ first time, in Finder, choose **Go › Applications**, right-click **Ringkeeper*
 - Approve from Telegram, Slack or Discord; back up and move to a new computer
 
 **When something happens, run this.** A routine can start by itself when a client
-replies to an email, an invoice is paid in Stripe, or a payment fails. Pick a template
+replies to an email, an invoice is paid in Stripe, a payment fails, or someone posts
+in their Slack. Pick a template
 ("Draft a reply when a client writes"), choose the client's account, and add a plain
 filter if you like ("from @acme.example", "amount over 500"). Before you turn it on,
 **Check match** shows the latest real email or payment and whether it would run, for

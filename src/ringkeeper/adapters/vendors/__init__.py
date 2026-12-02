@@ -8,6 +8,7 @@ from ringkeeper.adapters.vendors import (
     crm,
     field_service,
     identity,
+    messaging,
     microsoft,
     notion,
     payments,
@@ -27,4 +28,5 @@ ALL: tuple[Vendor, ...] = (
     *ads.VENDORS,
     *notion.VENDORS,
     *web.VENDORS,
+    *messaging.VENDORS,
 )

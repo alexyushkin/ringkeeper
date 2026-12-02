@@ -51,6 +51,7 @@ interface EventSpec {
   watch?: "checks" | "issues";
   branch?: string;
   url?: string; // website
+  channel?: string; // Slack
   filters?: Filters;
   allow_self?: boolean;
 }
@@ -84,7 +85,7 @@ interface Schedule {
 type Template = Partial<RoutineData> & { name: string; prompt: string; trigger: RoutineData["trigger"] };
 
 /** Sources that are looked at (and so can be filtered); a webhook or a folder runs on each call or file. */
-const WATCHED = ["gmail", "stripe", "airtable", "n8n", "vercel", "github"];
+const WATCHED = ["gmail", "stripe", "slack", "airtable", "n8n", "vercel", "github"];
 
 const DAYS: [string, string][] = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
 const TEMPLATE_HELP: Record<string, string> = {
@@ -380,6 +381,7 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
               ["airtable", "A record is added to an Airtable table"],
               ["gmail", "A matching email arrives (Google account)"],
               ["stripe", "Something happens in Stripe (an invoice is paid, a payment fails)"],
+              ["slack", "Someone posts in a Slack channel"],
               ["n8n", "An n8n workflow run fails"],
               ["vercel", "A Vercel deploy fails"],
               ["github", "A GitHub check fails, or an issue is opened"],
@@ -410,6 +412,15 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
                 </a>
                 , set Events to Read and nothing else, then add it under Connections as Stripe events.
               </p>
+            </>
+          ) : null}
+          {source === "slack" ? (
+            <>
+              <Select label="Slack connection" value={watch.connection ?? ""} onChange={(v) => setWatch((w) => ({ ...w, connection: v }))} options={[["", "Choose…"], ...ofType("vendor", "slack")]} />
+              <Field label="Channel" value={watch.channel ?? ""} onChange={(v) => setWatch((w) => ({ ...w, channel: v.trim() }))} placeholder="#support" />
+              <Alert tone="warn">
+                Invite the app to the channel first: in Slack, open the channel and type <b>/invite @Ringkeeper</b>. It reads only channels it&apos;s in, and it can&apos;t post.
+              </Alert>
             </>
           ) : null}
           {source === "n8n" ? (
@@ -444,8 +455,8 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
           {WATCHED.includes(source) ? (
             <fieldset className="space-y-2 border-t border-line pt-2">
               <legend className="text-sm font-medium">Only when (optional, all must match)</legend>
-              {source === "gmail" || source === "stripe" ? (
-                <Field label={source === "stripe" ? "The customer's email" : "From"} value={watch.filters?.sender ?? ""} onChange={(v) => setFilter("sender", v)} placeholder="anna@acme.example, or @acme.example" />
+              {source === "gmail" || source === "stripe" || source === "slack" ? (
+                <Field label={source === "stripe" ? "The customer's email" : source === "slack" ? "Posted by (email or @domain)" : "From"} value={watch.filters?.sender ?? ""} onChange={(v) => setFilter("sender", v)} placeholder="anna@acme.example, or @acme.example" />
               ) : null}
               {source === "gmail" ? <Field label="The subject contains" value={watch.filters?.subject ?? ""} onChange={(v) => setFilter("subject", v)} placeholder="invoice" /> : null}
               {source === "stripe" ? <Field label="The amount is over" type="number" value={watch.filters?.amount_over === undefined ? "" : String(watch.filters.amount_over)} onChange={(v) => setFilter("amount_over", v.trim() ? Number(v) : undefined)} placeholder="500" /> : null}

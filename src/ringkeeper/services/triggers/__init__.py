@@ -15,12 +15,13 @@ from ringkeeper.services.triggers.sources import (
     github,
     gmail,
     n8n,
+    slack,
     stripe,
     vercel,
     website,
 )
 
-ALL = (gmail, stripe, airtable, n8n, vercel, github, website)
+ALL = (gmail, stripe, slack, airtable, n8n, vercel, github, website)
 SOURCES: dict[str, Source] = {module.NAME: cast(Source, module) for module in ALL}
 
 
