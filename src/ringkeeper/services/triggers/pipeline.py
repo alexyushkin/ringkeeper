@@ -18,10 +18,13 @@
    the event, in words, for the event log.
 
 A webhook call or a new file in a project's folder is for one routine: `deliver` writes it
-down and runs that routine at once.
+down and runs that routine at once. A service's own signed webhook (Stripe, on a server it
+can reach) is `pushed`: written under the same key a look would use, so an event that comes
+both ways counts once, and matched at once.
 """
 
 import asyncio
+import json
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -32,12 +35,21 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ringkeeper.adapters import ADAPTERS
+from ringkeeper.adapters import ADAPTERS, vendor
 from ringkeeper.adapters.base import JSON, ToolKind
+from ringkeeper.adapters.vendor_spec import READ
 from ringkeeper.calls import Caller, ToolCall
 from ringkeeper.config import Settings
-from ringkeeper.errors import RuleViolationError
-from ringkeeper.models import Instance, Project, Routine, RoutineRun, TriggerCursor, TriggerEvent
+from ringkeeper.errors import NotFoundError, RuleViolationError
+from ringkeeper.models import (
+    Instance,
+    InstanceType,
+    Project,
+    Routine,
+    RoutineRun,
+    TriggerCursor,
+    TriggerEvent,
+)
 from ringkeeper.services import bindings, clients
 from ringkeeper.services.triggers import SOURCES
 from ringkeeper.services.triggers.base import Event, Polled, Read
@@ -190,6 +202,15 @@ class Fetched:
     error: str | None = None
 
 
+def only_reads(kind: InstanceType, tool: str, args: Mapping[str, Any]) -> bool:
+    """Whether this call only reads. A business system's one tool reads or changes by the
+    operation it names (adapters.vendor)."""
+    if kind is InstanceType.VENDOR and tool == "call_operation":
+        found = vendor.operation(str(args.get("operation") or ""))
+        return found is not None and found[1].level == READ
+    return ADAPTERS[kind].tool(tool).kind is ToolKind.READ
+
+
 def reader(project: str, session_id: str, source: str, connection: str) -> Read:
     kind = SOURCES[source].KIND
     caller = Caller(project, session_id, None)
@@ -199,7 +220,7 @@ def reader(project: str, session_id: str, source: str, connection: str) -> Read:
 
         if kind is None:
             raise RuleViolationError("this watch has no connection to read")
-        if ADAPTERS[kind].tool(tool).kind is not ToolKind.READ:
+        if not only_reads(kind, tool, args):
             raise RuleViolationError("a watch only reads")
         return await calls.run_call(ToolCall(caller, kind, tool, connection, args), get_vault())
 
@@ -456,6 +477,38 @@ def deliver(session: Session, settings: Settings, routine: Routine, source: str,
         row.outcomes = [Outcome(routine, result, why, started).as_json()]
         row.status, row.matched_at = "done", now
     return started
+
+
+def pushed(session: Session, settings: Settings, source_name: str, ident: str, payload: bytes,
+           signature: str, now: datetime) -> int:  # fmt: skip
+    """A connection's service sent an event, signed with the secret saved on the connection
+    (`verify_webhook`). How many routines it started. NotFoundError for anything that isn't a
+    signed event of that connection: a caller learns nothing about what exists."""
+    source = SOURCES.get(source_name)
+    verify = getattr(source, "verify_webhook", None)
+    owns = getattr(source, "owns", None)
+    try:
+        instance = session.get(Instance, uuid.UUID(ident))
+    except ValueError:
+        instance = None
+    if source is None or verify is None or owns is None or instance is None or not owns(instance):
+        raise NotFoundError("no connection takes events there")
+    if instance.shared:  # whose event it is can't be told; its looks still find it
+        raise NotFoundError("no connection takes events there")
+    fields = cast(
+        JSON, json.loads(get_vault(settings).resolve(instance.secret_ref).reveal() or "{}")
+    )
+    secret = str(fields.get("webhook_secret") or "")
+    if not secret or not verify(payload, signature, secret):
+        raise NotFoundError("no connection takes events there")
+    raw = cast(JSON, json.loads(payload))
+    row = ingest(
+        session, client=clients.key(instance.owner), source=source.NAME,
+        connection=instance.name, scope="", routine_id=None, event=source.normalize(raw),
+    )  # fmt: skip
+    if row is None:  # already in the log, from a look or an earlier delivery
+        return 0
+    return sum(1 for o in match(session, settings, row, now) if o.started is not None)
 
 
 def new_event_id() -> str:

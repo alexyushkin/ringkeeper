@@ -163,6 +163,7 @@ class InstanceOut(_Output):
     env: Env
     base_url: str | None
     owner: str
+    vendor: str | None = None  # a business system's key (adapters.vendors), for vendor connections
 
 
 class BoundInstanceOut(InstanceOut):

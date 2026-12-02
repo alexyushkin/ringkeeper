@@ -6,20 +6,22 @@ webhooks come with the cloud hub.
 """
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from ringkeeper.api.auth import AdminDep
 from ringkeeper.api.deps import OWNER, SessionDep, WriteSessionDep, require_owner
 from ringkeeper.config import get_settings
-from ringkeeper.models import Agent, Routine
+from ringkeeper.models import Agent, Instance, Routine
 from ringkeeper.schemas import Input, ModelId
-from ringkeeper.services import admin_audit, agents, projects, routines
+from ringkeeper.services import admin_audit, agents, projects, routines, triggers
 from ringkeeper.services.agents import AgentIn
 from ringkeeper.services.routines import RoutineIn
+from ringkeeper.services.triggers import pipeline
 
 router = APIRouter(dependencies=[AdminDep, Depends(require_owner)])
 hooks = APIRouter()
@@ -162,6 +164,8 @@ class RoutineOut(BaseModel):
     next_run_at: datetime | None
     hook_path: str | None  # POST here (on the webhooks' address) to run it
     hook_url: str | None = None  # desktop: the whole address, on this computer
+    # A server install: where the routine's Stripe account may send signed events.
+    pushed_path: str | None = None
     last_run_at: datetime | None = None
     last_status: str | None = None  # the last run's task status, or "skipped"
 
@@ -188,8 +192,19 @@ def _routine_out(session: SessionDep, routine: Routine) -> RoutineOut:
         hook_url=f"http://127.0.0.1:{settings.hooks_port}{hook}"
         if hook and settings.mode == "desktop" and settings.hooks_port
         else None,
+        pushed_path=_pushed_path(session, routine) if settings.mode != "desktop" else None,
         last_run_at=last.created_at if last is not None else None, last_status=status,
     )  # fmt: skip
+
+
+def _pushed_path(session: SessionDep, routine: Routine) -> str | None:
+    """Where the routine's connection takes signed events, for a source that does."""
+    config = dict(routine.event or {})
+    source = triggers.SOURCES.get(str(config.get("source")))
+    if source is None or getattr(source, "verify_webhook", None) is None:
+        return None
+    found = session.scalar(select(Instance).where(Instance.name == config.get("connection")))
+    return f"/hooks/{source.NAME}/{found.id}/events" if found is not None else None
 
 
 @router.get("/routine-templates")
@@ -309,6 +324,22 @@ def routine_runs(
 
 
 # --- Webhooks ---
+
+
+@hooks.post("/hooks/{source}/{ident}/events", status_code=202)
+async def pushed_event(
+    source: str, ident: str, request: Request, session: WriteSessionDep
+) -> dict[str, Any]:
+    """An event a connection's service sends as it happens (Stripe, to a server it can
+    reach), signed with the secret saved on that connection. Anything unsigned is 404."""
+    raw = await request.body()
+    if len(raw) > MAX_HOOK_BYTES:
+        raise HTTPException(413, detail=f"at most {MAX_HOOK_BYTES} bytes")
+    signature = request.headers.get("stripe-signature") or ""
+    started = pipeline.pushed(
+        session, get_settings(), source, ident, raw, signature, datetime.now(UTC)
+    )
+    return {"started": started}
 
 
 @hooks.post("/hooks/{ident}/{secret}", status_code=202)

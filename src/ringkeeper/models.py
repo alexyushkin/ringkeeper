@@ -514,6 +514,12 @@ class Instance(TimestampMixin, Base):
         back_populates="instance", passive_deletes="all", passive_updates=True
     )
 
+    @property
+    def vendor(self) -> str | None:
+        """Which business system a vendor connection is for (adapters.vendors), else None."""
+        found = (self.config or {}).get("vendor")
+        return str(found) if self.type is InstanceType.VENDOR and found else None
+
 
 class ProjectInstance(Base):
     __tablename__ = "project_instances"
