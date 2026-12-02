@@ -121,6 +121,12 @@
 },
 {
 "doc": "agents-and-routines",
+"anchor": "how-a-routine-notices-new-email",
+"title": "How a routine notices new email",
+"text": "Ringkeeper looks at the client's own account every 2 minutes, reading only, and remembers where it left off. So nothing is missed between looks, and nothing that happened runs a routine twice, even if Ringkeeper restarts. What's already there when you turn a routine on doesn't count, and neither does what happened while it was paused. - **Email:** each new message in the Google account. If the app was off for more than about a week, Gmail can't say what's new since; Ringkeeper then looks at the last two days once and starts again from there. - **Mail the account sent itself doesn't count**, so a routine that sends email can't set itself off. - Several routines can watch the same account: it's looked at once, and each routine decides for itself. - Each routine also has a limit per day, and can have one per hour."
+},
+{
+"doc": "agents-and-routines",
 "anchor": "automation-watch",
 "title": "Automation watch",
 "text": "A routine can watch a client's automations and start when one goes wrong: - **An n8n workflow run fails** (all of a connection's workflows, or one). - **A Vercel deploy fails** (one Vercel project). - **A GitHub check fails** on a branch's latest commit, or **an issue is opened**. - **A website stops answering**: an error, or no answer in 15 seconds. Each is checked every 2 minutes, reading only. What's already there when you turn the routine on doesn't count; each new failure starts one run. A website being down is one event until it answers again. Ringkeeper reads n8n, Vercel and GitHub through the project's own connection, the same way a task does: the project's connections only, never another client's, with keys and secrets kept out of what the routine sees. A website is checked from this computer with no key; only whether it answered is kept. The run gets `{{event.what}}` (what went wrong, in a sentence), `{{event.link}}` where there is one, and the details, like `{{event.execution_id}}` for n8n. The **Fix a failed automation** template starts from these: the agent finds out why, says it in plain words, and proposes a fix, which waits for your approval like any change to production. Home shows a line for it: how many routines are watching, the last problem they found, and any watch that can't look (a connection that stopped working, say)."
