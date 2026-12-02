@@ -126,6 +126,7 @@ class RoutineBody(Input):
     max_steps: Annotated[int, Field(ge=1, le=500)] = 40
     max_minutes: Annotated[int, Field(ge=1, le=240)] = 15
     max_runs_per_day: Annotated[int, Field(ge=1, le=500)] = 10
+    max_runs_per_hour: Annotated[int, Field(ge=1, le=100)] | None = None  # event routines
     notify: Literal["app", "channels", "none"] = "app"
     catch_up: bool = True
     tz: Annotated[str, Field(max_length=64)] | None = None  # the browser's time zone
@@ -134,7 +135,7 @@ class RoutineBody(Input):
         return RoutineIn(
             self.name, self.agent, self.prompt, self.trigger, self.schedule, self.event,
             self.budget_usd, self.max_steps, self.max_minutes, self.max_runs_per_day,
-            self.notify, self.catch_up,
+            self.notify, self.catch_up, self.max_runs_per_hour,
         )  # fmt: skip
 
 
@@ -153,6 +154,7 @@ class RoutineOut(BaseModel):
     max_steps: int
     max_minutes: int
     max_runs_per_day: int
+    max_runs_per_hour: int | None = None
     notify: str
     catch_up: bool
     paused: bool
@@ -178,7 +180,8 @@ def _routine_out(session: SessionDep, routine: Routine) -> RoutineOut:
         trigger=routine.trigger, when=routines.describe_when(routine),
         schedule=routine.schedule, event=routine.event, budget_usd=routine.budget_usd,
         max_steps=routine.max_steps, max_minutes=routine.max_minutes,
-        max_runs_per_day=routine.max_runs_per_day, notify=routine.notify,
+        max_runs_per_day=routine.max_runs_per_day, max_runs_per_hour=routine.max_runs_per_hour,
+        notify=routine.notify,
         catch_up=routine.catch_up, paused=routine.paused,
         project_paused=routine.project.paused, next_run_at=routine.next_run_at,
         hook_path=hook,

@@ -24,7 +24,7 @@ from ringkeeper.errors import RuleViolationError
 from ringkeeper.models import Agent, Instance, InstanceType, Project, Routine
 from ringkeeper.names import slug
 from ringkeeper.scrub import scrub
-from ringkeeper.services import agents, bindings, projects, routine_events, routines
+from ringkeeper.services import agents, bindings, projects, routines, triggers
 
 VERSION = 1
 MAX_BYTES = 256 * 1024
@@ -258,7 +258,7 @@ def needs(session: Session, project: str, recipe: Recipe) -> dict[str, Any]:
     kinds = set(recipe.agent.needs)
     watched: set[str] = set()  # an event routine can't be added without one
     for routine in recipe.routines:
-        wanted = routine_events.SOURCES.get(routine.event.source) if routine.event else None
+        wanted = triggers.kind(routine.event.source) if routine.event else None
         if wanted is not None:
             watched.add(wanted.value)
     kinds |= watched
@@ -328,7 +328,7 @@ def add(
         if routine.trigger == "event" and routine.event:
             filled = dict(events[index]) if index < len(events) else {}
             source = routine.event.source
-            wanted = routine_events.SOURCES.get(source)
+            wanted = triggers.kind(source)
             if wanted is not None and "connection" not in filled and connections.get(wanted.value):
                 filled["connection"] = connections[wanted.value]
             event = {

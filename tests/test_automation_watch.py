@@ -23,10 +23,14 @@ from ringkeeper.models import (
     ProjectInstance,
     RoutineRun,
     Task,
+    TriggerCursor,
 )
-from ringkeeper.services import agents, routine_events, routines
+from ringkeeper.services import agents, routines, triggers
 from ringkeeper.services.agents import AgentIn
 from ringkeeper.services.routines import TEMPLATES, RoutineIn
+from ringkeeper.services.triggers import pipeline
+from ringkeeper.services.triggers.base import Read
+from ringkeeper.services.triggers.sources import website
 from ringkeeper.vault import get_vault
 from tests.conftest import CLAUDE_API_KEY
 from tests.fake_n8n import API_KEY, FakeN8n
@@ -76,8 +80,8 @@ def watch(event: dict[str, Any], project: str = ACME) -> str:
 def tick(now: datetime) -> list[routines.Started]:
     """As the scheduler does it: the watches' looks first, then one transaction."""
     with session_scope(commit=False) as session:
-        watches = routines.due_watches(session, get_settings(), now)
-    fetched = routine_events.fetch_all(watches, now)
+        watches = pipeline.due_watches(session, get_settings(), now)
+    fetched = pipeline.fetch_all(watches)
     with session_scope() as session:
         started = routines.tick(session, get_settings(), now, fetched)
         session.flush()
@@ -96,7 +100,7 @@ def test_a_failed_n8n_run_starts_one_fix_it_run(fake: FakeN8n) -> None:
     ident = watch({"source": "n8n", "connection": "acme-n8n"})
     assert tick(at("2026-11-07T09:00:30")) == []  # the first look only notes what's there
     fake.executions.append({"id": "ex2", "workflowId": "wf1", "status": "error"})
-    assert tick(at("2026-11-07T09:02:00")) == []  # looked at every 5 minutes
+    assert tick(at("2026-11-07T09:02:00")) == []  # looked at every 2 minutes
     [fired] = tick(at("2026-11-07T09:06:00"))
     assert fired.run.event is not None
     assert fired.run.event["what"] == 'The n8n workflow "Sync leads" failed.'
@@ -159,7 +163,7 @@ def test_a_watch_says_what_to_watch(fake: FakeN8n) -> None:
 # --- What each look picks out (a fake read stands in for the gateway) ---
 
 
-def reads(answers: dict[str, JSON]) -> routine_events.Read:
+def reads(answers: dict[str, JSON]) -> Read:
     async def read(tool: str, **args: Any) -> JSON:
         del args
         return answers[tool]
@@ -167,10 +171,15 @@ def reads(answers: dict[str, JSON]) -> routine_events.Read:
     return read
 
 
-def look(source: str, event: dict[str, Any], answers: dict[str, JSON]) -> list[routine_events.Item]:
+def look(
+    source: str, event: dict[str, Any], answers: dict[str, JSON]
+) -> list[tuple[str, dict[str, Any]]]:
+    """A look after the first (the first only notes what's there): its events."""
     import asyncio  # noqa: PLC0415
 
-    return asyncio.run(routine_events.POLLERS[source](reads(answers), {"source": source, **event}))
+    module = triggers.SOURCES[source]
+    polled = asyncio.run(module.poll(reads(answers), {"source": source, **event}, {"seen": []}))
+    return [(e.external_id, e.fields) for e in map(module.normalize, polled.raws)]
 
 
 def test_only_failed_vercel_deploys_count() -> None:
@@ -220,16 +229,39 @@ def test_a_website_that_goes_down_is_one_event_until_it_s_back(
         asked.append(str(request.url))
         return httpx2.Response(answers.pop(0))
 
-    monkeypatch.setattr(routine_events, "WEBSITE_TRANSPORT", httpx2.MockTransport(answer))
-    ident = watch({"source": "website", "url": "https://acme.example"})
+    monkeypatch.setattr(website, "TRANSPORT", httpx2.MockTransport(answer))
+    watch({"source": "website", "url": "https://acme.example"})
     assert tick(at("2026-11-07T09:00:30")) == []  # up: noted
     [down] = tick(at("2026-11-07T09:06:00"))
     assert down.run.event is not None
     assert down.run.event["what"] == "https://acme.example is down: it answered 503."
     assert tick(at("2026-11-07T09:12:00")) == []  # still down: the same outage
     assert tick(at("2026-11-07T09:18:00")) == []  # back up
-    assert state_of(ident)["down_since"] is None
+    with session_scope(commit=False) as session:
+        cursor = session.scalars(select(TriggerCursor)).one()
+        assert (cursor.scope, cursor.cursor["down_since"]) == ("https://acme.example", None)
     [again] = tick(at("2026-11-07T09:24:00"))  # down again: a new event
     assert again.run.event is not None
     assert "answered 500" in again.run.event["what"]
     assert asked == ["https://acme.example"] * 5
+
+
+def test_a_watch_from_before_the_event_log_runs_nothing_again(fake: FakeN8n) -> None:
+    """A routine that watched on its own before (its seen ids in its state, a run keyed
+    "n8n:<id>") moves to the shared cursor without running anything a second time."""
+    fake.executions.append({"id": "ex2", "workflowId": "wf1", "status": "error"})
+    ident = watch({"source": "n8n", "connection": "acme-n8n"})
+    with session_scope() as session:  # as its own watch left it
+        routine = routines.get_routine(session, ident)
+        routine.state = {**routine.state, "seen": ["ex2"], "polled_at": "2026-11-07T08:55:00+00:00"}
+        session.add(RoutineRun(routine_id=routine.id, trigger="event", event_key="n8n:ex2",
+                               created_at=at("2026-11-07T08:50:00")))  # fmt: skip
+    fake.executions.append({"id": "ex3", "workflowId": "wf1", "status": "error"})
+    [fired] = tick(at("2026-11-07T09:00:30"))
+    assert fired.run.event_key == "n8n:ex3"
+    assert tick(at("2026-11-07T09:06:00")) == []
+    with session_scope(commit=False) as session:
+        keys = sorted(str(r.event_key) for r in session.scalars(select(RoutineRun)))
+        seen = set(session.scalars(select(TriggerCursor)).one().cursor["seen"])
+    assert keys == ["n8n:ex2", "n8n:ex3"]
+    assert seen >= {"ex2", "ex3"}

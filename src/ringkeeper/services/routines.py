@@ -18,9 +18,8 @@
 
 import secrets
 import uuid
-from collections.abc import Mapping
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 from zoneinfo import ZoneInfo
@@ -33,11 +32,14 @@ from ringkeeper.config import Settings
 from ringkeeper.errors import NotFoundError, RuleViolationError
 from ringkeeper.models import AuthMode, Project, Routine, RoutineRun, Task
 from ringkeeper.schedules import catch_up, describe, next_after, parse
-from ringkeeper.services import agents, client_month, paging, projects, routine_events, tasks
+from ringkeeper.services import agents, client_month, paging, projects, tasks, triggers
 from ringkeeper.services.runtime import effective
+from ringkeeper.services.triggers import pipeline
+from ringkeeper.services.triggers.base import Event
+from ringkeeper.services.triggers.filters import checked as checked_filters
 
 TRIGGERS = ("schedule", "event", "manual")
-SOURCES = ("webhook", "folder", *routine_events.SOURCES)  # the rest: services.routine_events
+SOURCES = ("webhook", "folder", *triggers.SOURCES)  # the rest: services.triggers
 NOTIFY = ("app", "channels", "none")
 STARTED = ("schedule", "catch_up", "event", "manual")  # what counts toward the day's limit
 MAX_FILES_PER_TICK = 20
@@ -99,6 +101,7 @@ class RoutineIn:
     max_runs_per_day: int = 10
     notify: str = "app"
     catch_up: bool = True
+    max_runs_per_hour: int | None = None  # an event routine's: none, no hourly cap
 
 
 def _checked(data: RoutineIn, default_tz: str) -> tuple[RoutineIn, dict[str, Any] | None]:
@@ -115,16 +118,44 @@ def _checked(data: RoutineIn, default_tz: str) -> tuple[RoutineIn, dict[str, Any
         raise RuleViolationError("Steps are 1 to 500 and minutes 1 to 240 per run.")
     if not 1 <= data.max_runs_per_day <= 500:
         raise RuleViolationError("At most 1 to 500 runs a day.")
+    if data.max_runs_per_hour is not None and not 1 <= data.max_runs_per_hour <= 100:
+        raise RuleViolationError("At most 1 to 100 runs an hour (or no hourly limit).")
     if data.budget_usd is not None and data.budget_usd <= 0:
         raise RuleViolationError("A spending cap is more than $0 (or none).")
     schedule = None
     if data.trigger == "schedule":
         schedule = parse({"tz": default_tz, **(data.schedule or {})}).as_json()
     if data.trigger == "event":
-        source = (data.event or {}).get("source")
-        if source not in SOURCES:
-            raise RuleViolationError(f"An event is one of {', '.join(SOURCES)}.")
+        data = replace(data, event=_checked_event(data.event))
     return data, schedule
+
+
+def _checked_event(given: dict[str, Any] | None) -> dict[str, Any]:
+    """An event trigger as stored: a known source, its filters checked, how often it looks."""
+    event = dict(given or {})
+    if event.get("source") not in SOURCES:
+        raise RuleViolationError(f"An event is one of {', '.join(SOURCES)}.")
+    if event.get("filters"):
+        event["filters"] = checked_filters(cast(dict[str, Any], event["filters"]))
+    if event.get("every_minutes") is not None:
+        event["every_minutes"] = int(pipeline.every(event).total_seconds() // 60)
+    if "allow_self" in event:
+        event["allow_self"] = bool(event["allow_self"])
+    return event
+
+
+def check_event(project: Project, event: dict[str, Any]) -> None:
+    """A watched source's connection is one of the project's, of the right kind, and the
+    source has what it needs to know what to watch."""
+    source = triggers.SOURCES.get(str(event.get("source")))
+    if source is None:
+        return
+    if source.KIND is not None:
+        name = str(event.get("connection") or "")
+        linked = {b.instance.name: b.instance for b in project.bindings}
+        if name not in linked or linked[name].type is not source.KIND:
+            raise RuleViolationError(f"Choose {source.WORDS} connection linked to {project.name}.")
+    source.check(project, event)
 
 
 def local_zone() -> str:
@@ -195,15 +226,15 @@ def create_routine(
     found = projects.get_project(session, project)
     agent = agents.get_agent(session, project, data.agent)
     data, schedule = _checked(data, tz or local_zone())
-    if data.trigger == "event" and _source(data.event) in routine_events.SOURCES:
-        routine_events.check(found, dict(data.event or {}))
+    if data.trigger == "event":
+        check_event(found, dict(data.event or {}))
     routine = Routine(
         project_id=found.id, agent_id=agent.id, name=data.name.strip(),
         prompt=data.prompt.strip(), trigger=data.trigger, schedule=schedule,
         event=dict(data.event) if data.trigger == "event" and data.event else None,
         budget_usd=data.budget_usd, max_steps=data.max_steps, max_minutes=data.max_minutes,
-        max_runs_per_day=data.max_runs_per_day, notify=data.notify, catch_up=data.catch_up,
-        paused=True, state={},
+        max_runs_per_day=data.max_runs_per_day, max_runs_per_hour=data.max_runs_per_hour,
+        notify=data.notify, catch_up=data.catch_up, paused=True, state={},
         hook_secret=secrets.token_urlsafe(24) if _source(data.event) == "webhook" else None,
     )  # fmt: skip
     session.add(routine)
@@ -216,8 +247,8 @@ def update_routine(session: Session, ident: str, data: RoutineIn) -> Routine:
     agent = agents.get_agent(session, routine.project.name, data.agent)
     zone = (routine.schedule or {}).get("tz") or local_zone()
     data, schedule = _checked(data, zone)
-    if data.trigger == "event" and _source(data.event) in routine_events.SOURCES:
-        routine_events.check(routine.project, dict(data.event or {}))
+    if data.trigger == "event":
+        check_event(routine.project, dict(data.event or {}))
     changed_when = (data.trigger, schedule, data.event) != (
         routine.trigger,
         routine.schedule,
@@ -228,24 +259,30 @@ def update_routine(session: Session, ident: str, data: RoutineIn) -> Routine:
     routine.event = dict(data.event) if data.trigger == "event" and data.event else None
     routine.budget_usd, routine.max_steps = data.budget_usd, data.max_steps
     routine.max_minutes, routine.max_runs_per_day = data.max_minutes, data.max_runs_per_day
+    routine.max_runs_per_hour = data.max_runs_per_hour
     routine.notify, routine.catch_up = data.notify, data.catch_up
     if _source(routine.event) == "webhook" and not routine.hook_secret:
         routine.hook_secret = secrets.token_urlsafe(24)
     if changed_when:
-        routine.state, routine.next_run_at = {}, None
+        now = datetime.now(UTC)
+        routine.state, routine.next_run_at = {"armed_at": now.isoformat()}, None
         if not routine.paused:
-            _schedule_next(routine, datetime.now(UTC))
+            _schedule_next(routine, now)
     session.flush()
     return routine
 
 
 def set_paused(session: Session, ident: str, paused: bool, now: datetime | None = None) -> Routine:
-    """Turn a routine on (it runs from its next time; nothing missed is made up) or off."""
+    """Turn a routine on (it runs from its next time; nothing missed is made up) or off. An
+    event routine turned on runs on what happens from now: not on what happened while it
+    was off."""
     routine = get_routine(session, ident)
+    now = now or datetime.now(UTC)
     routine.paused = paused
     routine.next_run_at = None
     if not paused:
-        _schedule_next(routine, now or datetime.now(UTC))
+        _schedule_next(routine, now)
+        routine.state = {**(routine.state or {}), "armed_at": now.isoformat()}
     session.flush()
     return routine
 
@@ -373,14 +410,23 @@ def start_run(
     )  # fmt: skip
     if trigger != "test" and runs_today(session, routine, now) >= routine.max_runs_per_day:
         run.skipped = f"today's limit of {routine.max_runs_per_day} runs was reached"
-        return _record(session, run)
+        return record(session, run)
+    hourly = routine.max_runs_per_hour
+    if trigger != "test" and hourly and runs_last_hour(session, routine, now) >= hourly:
+        run.skipped = f"this hour's limit of {hourly} run{'s' if hourly != 1 else ''} was reached"
+        return record(session, run)
     current = effective(session, settings)
     budget = routine.budget_usd if current.claude_auth_mode is AuthMode.API_KEY else None
     try:
         client_month.check_cap(session, routine.project.name, now)
     except client_month.CapReachedError as reached:
         run.skipped = str(reached)
-        return _record(session, run)
+        return record(session, run)
+    # The run first: if another tick recorded the same event meanwhile, this one stops here,
+    # before it makes a task (a second task for one event would run it twice).
+    started = record(session, run)
+    if started.run is not run:
+        return started
     task = tasks.create_task(
         session, settings, project=routine.project.name,
         prompt=render(routine, now=now, event=event, missed=missed),
@@ -388,12 +434,28 @@ def start_run(
         budget_usd=budget, outcome=f"Routine: {routine.name}", agent_id=routine.agent_id,
     )  # fmt: skip
     run.task_id = task.id
-    started = _record(session, run)
+    session.flush()
     started.task = task
     return started
 
 
-def _record(session: Session, run: RoutineRun) -> Started:
+def runs_last_hour(session: Session, routine: Routine, now: datetime) -> int:
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(RoutineRun)
+            .where(
+                RoutineRun.routine_id == routine.id,
+                RoutineRun.task_id.is_not(None),
+                RoutineRun.trigger.in_(STARTED),
+                RoutineRun.created_at >= now - timedelta(hours=1),
+            )
+        )
+        or 0
+    )
+
+
+def record(session: Session, run: RoutineRun) -> Started:
     try:
         with session.begin_nested():
             session.add(run)
@@ -427,31 +489,19 @@ def blocked(session: Session, settings: Settings, routine: Routine) -> str | Non
 # --- The scheduler ---
 
 
-def _watched(routine: Routine) -> bool:
-    return routine.trigger == "event" and _source(routine.event) in routine_events.SOURCES
-
-
-def due_watches(session: Session, settings: Settings, now: datetime) -> list[routine_events.Due]:
-    """The watched services and websites due for a look (fetched outside the transaction)."""
-    return [
-        watch
-        for routine in list_routines(session)
-        if _watched(routine) and blocked(session, settings, routine) is None
-        and (watch := routine_events.due(routine, now)) is not None
-    ]  # fmt: skip
-
-
 def tick(
     session: Session,
     settings: Settings,
     now: datetime | None = None,
-    fetched: Mapping[uuid.UUID, routine_events.Fetched] | None = None,
+    fetched: list[pipeline.Fetched] | None = None,
 ) -> list[Started]:
     """Start whatever is due: scheduled runs (one catch-up after sleep), new files in
-    project folders, and what the watches `fetched` found (see Scheduler.tick). Called every
-    half minute by the scheduler."""
+    project folders, and what the watches `fetched` found (written down, then matched: see
+    services.triggers.pipeline and Scheduler.tick). Called every half minute."""
     now = now or datetime.now(UTC)
     started: list[Started] = []
+    for found in fetched or []:
+        pipeline.store(session, found, now)
     for routine in list_routines(session):
         if blocked(session, settings, routine) is not None:
             continue
@@ -459,9 +509,7 @@ def tick(
             started += _due(session, settings, routine, now)
         elif routine.trigger == "event" and _source(routine.event) == "folder":
             started += _new_files(session, settings, routine, now)
-        elif _watched(routine) and fetched and (found := fetched.get(routine.id)) is not None:
-            started += routine_events.apply(session, settings, routine, now, found)
-    return started
+    return started + pipeline.match_pending(session, settings, now)
 
 
 def _due(session: Session, settings: Settings, routine: Routine, now: datetime) -> list[Started]:
@@ -481,7 +529,7 @@ def _due(session: Session, settings: Settings, routine: Routine, now: datetime) 
             skipped=f"missed {caught.missed + 1} runs while the computer was asleep "
             "(catching up is off)", created_at=now,
         )  # fmt: skip
-        return [_record(session, run)]
+        return [record(session, run)]
     trigger = "catch_up" if caught.missed else "schedule"
     return [
         start_run(
@@ -512,17 +560,8 @@ def _new_files(
         return []
     started: list[Started] = []
     for path in sorted(current - seen)[:MAX_FILES_PER_TICK]:
-        started.append(
-            start_run(
-                session,
-                settings,
-                routine,
-                "event",
-                now=now,
-                event={"file": path},
-                event_key=f"file:{path}",
-            )
-        )
+        event = Event("file.added", path, now, {"file": path})  # as before: no new fields
+        started.append(pipeline.deliver(session, settings, routine, "folder", event, now))
     routine.state = {**routine.state, "files": sorted(current)}
     return started
 
@@ -552,22 +591,19 @@ def _listing(folder: Path, limit: int = 5000) -> set[str]:
 def hook(
     session: Session, settings: Settings, ident: str, secret: str, body: Any, key: str | None
 ) -> Started:
-    """A call to a routine's webhook: one run, with the call's body as the event."""
+    """A call to a routine's webhook: one run, with the call's body as the event. The same
+    `key` (the caller's Idempotency-Key) is the same event: one run, however often it's sent."""
     routine = get_routine(session, ident)
     if not routine.hook_secret or not secrets.compare_digest(routine.hook_secret, secret):
         raise NotFoundError("no routine with that webhook")
     if _source(routine.event) != "webhook":
         raise RuleViolationError("This routine doesn't run on a webhook.")
-    event: dict[str, Any] = (
+    fields: dict[str, Any] = (
         cast(dict[str, Any], body) if isinstance(body, dict) else {"body": str(body)[:2000]}
     )
-    if (why := blocked(session, settings, routine)) is not None:
-        run = RoutineRun(
-            routine_id=routine.id, trigger="event", event_key=key, skipped=why, event=event,
-            created_at=datetime.now(UTC),
-        )  # fmt: skip
-        return _record(session, run)
-    return start_run(session, settings, routine, "event", event=event, event_key=key)
+    now = datetime.now(UTC)
+    event = Event("webhook.called", key or pipeline.new_event_id(), now, fields)
+    return pipeline.deliver(session, settings, routine, "webhook", event, now)
 
 
 # --- History ---

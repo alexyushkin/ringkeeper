@@ -39,6 +39,23 @@ Templates to start from: fix a failed automation, daily digest, new-lead follow-
 draft, weekly report, data sync check. Below them are [recipes](recipes.md): an agent with its
 routines, from the starters, a file or a link.
 
+### How a routine notices new email
+
+Ringkeeper looks at the client's own account every 2 minutes, reading only, and
+remembers where it left off. So nothing is missed between looks, and nothing that
+happened runs a routine twice, even if Ringkeeper restarts. What's already there
+when you turn a routine on doesn't count, and neither does what happened while it
+was paused.
+
+- **Email:** each new message in the Google account. If the app was off for more
+  than about a week, Gmail can't say what's new since; Ringkeeper then looks at the
+  last two days once and starts again from there.
+- **Mail the account sent itself doesn't count**, so a routine that sends email
+  can't set itself off.
+- Several routines can watch the same account: it's looked at once, and each
+  routine decides for itself.
+- Each routine also has a limit per day, and can have one per hour.
+
 ## Automation watch
 
 A routine can watch a client's automations and start when one goes wrong:
@@ -48,7 +65,7 @@ A routine can watch a client's automations and start when one goes wrong:
 - **A GitHub check fails** on a branch's latest commit, or **an issue is opened**.
 - **A website stops answering**: an error, or no answer in 15 seconds.
 
-Each is checked every 5 minutes, reading only. What's already there when you turn
+Each is checked every 2 minutes, reading only. What's already there when you turn
 the routine on doesn't count; each new failure starts one run. A website being down
 is one event until it answers again.
 

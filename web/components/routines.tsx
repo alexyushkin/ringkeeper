@@ -347,7 +347,7 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
           {source === "gmail" ? (
             <>
               <Select label="Google account" value={watch.connection ?? ""} onChange={(v) => setWatch((w) => ({ ...w, connection: v }))} options={[["", "Choose…"], ...ofType("google")]} />
-              <Field label="Which emails (Gmail search)" value={watch.query ?? ""} onChange={(v) => setWatch((w) => ({ ...w, query: v }))} placeholder="from:@geninfos.com subject:quote" />
+              <Field label="Which emails (Gmail search)" value={watch.query ?? ""} onChange={(v) => setWatch((w) => ({ ...w, query: v }))} placeholder="from:@acme.example subject:quote" />
             </>
           ) : null}
           {source === "n8n" ? (
@@ -385,8 +385,8 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
               : source === "folder"
                 ? "Files already there don't count; each new file starts one run, with {{event.file}}."
                 : source === "website"
-                  ? "Checked every 5 minutes from this computer. Going down starts one run, with {{event.what}}; it's one event until the site answers again."
-                  : "Checked every 5 minutes, reading only, through Ringkeeper like any task. What's there now doesn't count; each new one starts one run, with {{event.what}}, {{event.link}} and its other fields."}
+                  ? "Checked every 2 minutes from this computer. Going down starts one run, with {{event.what}}; it's one event until the site answers again."
+                  : "Checked every 2 minutes, reading only, through Ringkeeper like any task. What's there now doesn't count; each new one starts one run, with {{event.what}}, {{event.link}} and its other fields."}
           </p>
         </div>
       ) : null}
