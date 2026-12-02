@@ -3,7 +3,8 @@ the server against the event's fields. Every one set must pass. Each says why, i
 event log shows ("the sender isn't from @acme.example").
 
     {"sender": "anna@acme.example, @acme.example", "subject": "invoice",
-     "keyword": "urgent", "amount_over": 500, "channel": "sales"}
+     "keyword": "urgent", "amount_over": 500, "channel": "sales",
+     "event_type": "invoice.paid, charge.*"}
 """
 
 from collections.abc import Mapping
@@ -12,7 +13,7 @@ from typing import Any
 
 from ringkeeper.errors import RuleViolationError
 
-KEYS = ("sender", "subject", "keyword", "amount_over", "channel")
+KEYS = ("sender", "subject", "keyword", "amount_over", "channel", "event_type")
 MAX_TEXT = 200
 
 
@@ -97,9 +98,23 @@ def _channel(wanted: Any, fields: Mapping[str, Any]) -> Verdict:
     return Verdict(True, f"it's in #{name}")
 
 
+def _event_type_ok(wanted: str, kind: str) -> bool:
+    for one in (w.strip().lower() for w in wanted.split(",") if w.strip()):
+        if kind == one or (one.endswith("*") and kind.startswith(one[:-1])):
+            return True
+    return False
+
+
+def _event_type(wanted: Any, fields: Mapping[str, Any]) -> Verdict:
+    kind = str(fields.get("event_type") or "").lower()
+    if not _event_type_ok(str(wanted), kind):
+        return Verdict(False, f"it's {kind or 'another kind of event'}, not {wanted}")
+    return Verdict(True, f"it's {kind}")
+
+
 CHECKS = {
     "sender": _sender, "subject": _subject, "keyword": _keyword, "amount_over": _amount_over,
-    "channel": _channel,
+    "channel": _channel, "event_type": _event_type,
 }  # fmt: skip
 
 

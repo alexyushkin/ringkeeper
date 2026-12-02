@@ -32,6 +32,7 @@ export interface RoutineData {
   next_run_at: string | null;
   hook_path: string | null;
   hook_url: string | null;
+  pushed_path?: string | null;
   last_run_at: string | null;
   last_status: string | null;
 }
@@ -48,6 +49,7 @@ interface EventSpec {
   watch?: "checks" | "issues";
   branch?: string;
   url?: string; // website
+  filters?: { event_type?: string };
 }
 
 interface Schedule {
@@ -239,8 +241,8 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
   const [schedule, setSchedule] = useState<Schedule>(base?.schedule ?? { every: "weekdays", time: "08:00" });
   const [source, setSource] = useState(base?.event?.source ?? "webhook");
   const [watch, setWatch] = useState<EventSpec>(base?.event ?? { source: "webhook" });
-  const detail = useApi<{ instances: { name: string; type: string }[] }>(`projects/${project}`);
-  const ofType = (type: string) => (detail.data?.instances ?? []).filter((i) => i.type === type).map((i): [string, string] => [i.name, i.name]);
+  const detail = useApi<{ instances: { name: string; type: string; vendor?: string | null }[] }>(`projects/${project}`);
+  const ofType = (type: string, vendor?: string) => (detail.data?.instances ?? []).filter((i) => i.type === type && (vendor === undefined || i.vendor === vendor)).map((i): [string, string] => [i.name, i.name]);
   const [steps, setSteps] = useState(String(existing?.max_steps ?? 40));
   const [minutes, setMinutes] = useState(String(existing?.max_minutes ?? 15));
   const [perDay, setPerDay] = useState(String(existing?.max_runs_per_day ?? 10));
@@ -331,6 +333,7 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
               ["folder", "A file is added to the project's folder"],
               ["airtable", "A record is added to an Airtable table"],
               ["gmail", "A matching email arrives (Google account)"],
+              ["stripe", "Something happens in Stripe (an invoice is paid, a payment fails)"],
               ["n8n", "An n8n workflow run fails"],
               ["vercel", "A Vercel deploy fails"],
               ["github", "A GitHub check fails, or an issue is opened"],
@@ -348,6 +351,19 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
             <>
               <Select label="Google account" value={watch.connection ?? ""} onChange={(v) => setWatch((w) => ({ ...w, connection: v }))} options={[["", "Choose…"], ...ofType("google")]} />
               <Field label="Which emails (Gmail search)" value={watch.query ?? ""} onChange={(v) => setWatch((w) => ({ ...w, query: v }))} placeholder="from:@acme.example subject:quote" />
+            </>
+          ) : null}
+          {source === "stripe" ? (
+            <>
+              <Select label="Stripe events connection" value={watch.connection ?? ""} onChange={(v) => setWatch((w) => ({ ...w, connection: v }))} options={[["", "Choose…"], ...ofType("vendor", "stripe_events")]} />
+              <Field label="Which events (optional)" value={watch.filters?.event_type ?? ""} onChange={(v) => setWatch((w) => ({ ...w, filters: { ...w.filters, event_type: v.trim() || undefined } }))} placeholder="invoice.paid, charge.*" hint="Stripe's names for them; empty is every event." />
+              <p className="text-xs text-muted">
+                It reads with a restricted key that can only read events, made in Stripe under Developers, then API keys:{" "}
+                <a className="underline" href="https://dashboard.stripe.com/apikeys/create" target="_blank" rel="noreferrer">
+                  create a restricted key
+                </a>
+                , set Events to Read and nothing else, then add it under Connections as Stripe events.
+              </p>
             </>
           ) : null}
           {source === "n8n" ? (

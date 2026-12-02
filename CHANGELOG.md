@@ -14,6 +14,12 @@ publishes it as the release notes and the app shows it with the update.
   looks is never missed. After the app was off for more than about a week, they look
   at the last two days once instead. Mail the account sent itself no longer sets a
   routine off, so a routine that sends email can't trigger itself.
+- **Routines can start when something happens in Stripe**: an invoice is paid, a
+  payment fails, a new customer. Add a **Stripe events** connection with a restricted
+  key that can only read events (the form links to where Stripe makes one), then
+  choose it in the routine. **Which events** narrows it to `invoice.paid`, or every
+  `charge.*`. A server install can also take Stripe's signed webhooks, so a routine
+  hears sooner; an event that comes both ways runs once.
 - **A limit per hour** for routines that start on events, next to the daily one.
 - **Fix: an email trigger's `{{event.snippet}}` was always empty.** It now has the
   start of the message, also as `{{event.preview}}`.

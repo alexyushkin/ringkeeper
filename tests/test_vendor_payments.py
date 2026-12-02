@@ -25,11 +25,14 @@ from ringkeeper.adapters.vendors.payments import (
     LEMON_SQUEEZY,
     PLAID,
     SQUARE,
+    STRIPE_EVENTS,
 )
 from ringkeeper.models import Env
 from ringkeeper.vault import Secret
 
-TABLES = (SQUARE, HELCIM, LEMON_SQUEEZY, CLOVER, BRAINTREE, PLAID, BILL, SHOPIFY, GHOST)
+TABLES = (
+    SQUARE, HELCIM, LEMON_SQUEEZY, STRIPE_EVENTS, CLOVER, BRAINTREE, PLAID, BILL, SHOPIFY, GHOST
+)  # fmt: skip
 EVERY_OP = [(v, op) for v in TABLES for op in v.ops]
 OP_IDS = [f"{v.key}.{op.name}" for v, op in EVERY_OP]
 GHOST_KEY = f"{'a' * 24}:{'b' * 64}"
@@ -111,7 +114,9 @@ def sent() -> Iterator[list[httpx2.Request]]:
 
 
 def test_the_modules_export_what_can_run_now() -> None:
-    assert payments.VENDORS == (SQUARE, HELCIM, LEMON_SQUEEZY, CLOVER, BRAINTREE, PLAID, BILL)
+    assert payments.VENDORS == (
+        SQUARE, HELCIM, LEMON_SQUEEZY, STRIPE_EVENTS, CLOVER, BRAINTREE, PLAID, BILL
+    )  # fmt: skip
     assert cms.VENDORS == (SHOPIFY, GHOST)
 
 

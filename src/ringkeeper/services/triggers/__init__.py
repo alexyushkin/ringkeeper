@@ -10,11 +10,18 @@ from typing import cast
 
 from ringkeeper.models import InstanceType
 from ringkeeper.services.triggers.base import Source
-from ringkeeper.services.triggers.sources import airtable, github, gmail, n8n, vercel, website
+from ringkeeper.services.triggers.sources import (
+    airtable,
+    github,
+    gmail,
+    n8n,
+    stripe,
+    vercel,
+    website,
+)
 
-SOURCES: dict[str, Source] = {
-    module.NAME: cast(Source, module) for module in (gmail, airtable, n8n, vercel, github, website)
-}
+ALL = (gmail, stripe, airtable, n8n, vercel, github, website)
+SOURCES: dict[str, Source] = {module.NAME: cast(Source, module) for module in ALL}
 
 
 def kind(source: str) -> InstanceType | None:

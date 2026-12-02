@@ -42,6 +42,7 @@ One page per kind of connection: where to get its key, what it can do, what wait
 - [Square](square.md)
 - [Helcim](helcim.md)
 - [Lemon Squeezy](lemonsqueezy.md)
+- [Stripe events (for routines)](stripe-events.md)
 - [Clover](clover.md)
 - [Braintree](braintree.md)
 - [Plaid (read-only bank data)](plaid.md)

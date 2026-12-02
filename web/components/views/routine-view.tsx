@@ -109,6 +109,16 @@ export function RoutineView({ id }: { id: string }) {
         </Section>
       ) : null}
 
+      {r.pushed_path ? (
+        <Section id="stripe-webhook" title="Stripe webhook" summary="Optional, sooner than every 2 minutes">
+          <p className="text-sm text-muted">
+            Stripe is checked every 2 minutes. To hear sooner, add this as an endpoint in Stripe (Developers, then Webhooks), on this server&apos;s address, and paste its signing secret into the Stripe events connection.
+          </p>
+          <Code>{r.pushed_path}</Code>
+          <p className="text-xs text-muted">Only calls signed with that secret count. An event that comes both ways runs once.</p>
+        </Section>
+      ) : null}
+
       {waiting.length ? (
         <div className="mb-4 space-y-3">
           <h2 className="text-sm font-semibold text-muted">Waiting for you</h2>

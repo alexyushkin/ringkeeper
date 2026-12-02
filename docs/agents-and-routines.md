@@ -25,9 +25,9 @@ project, then its agent; you can create the agent right there):
 - **On a schedule:** every day, weekdays, chosen days, monthly or every few
   hours, at a time in your time zone. After the computer slept, one run makes
   up for the missed ones.
-- **When something happens:** a new email matching a search, a new Airtable
-  record, a file added to the project's folder, or its webhook being called (on
-  this computer only). Or something going wrong: see Automation watch below.
+- **When something happens:** a new email matching a search, an event in
+  Stripe (an invoice paid, a payment failed), a new Airtable record, a file added
+  to the project's folder, or its webhook being called (on this computer only). Or something going wrong: see Automation watch below.
 - **By hand:** Run now.
 
 New routines start paused, with **Test run**. Each run is an ordinary task:
@@ -39,7 +39,7 @@ Templates to start from: fix a failed automation, daily digest, new-lead follow-
 draft, weekly report, data sync check. Below them are [recipes](recipes.md): an agent with its
 routines, from the starters, a file or a link.
 
-### How a routine notices new email
+### How a routine notices new email or a payment
 
 Ringkeeper looks at the client's own account every 2 minutes, reading only, and
 remembers where it left off. So nothing is missed between looks, and nothing that
@@ -52,6 +52,9 @@ was paused.
   last two days once and starts again from there.
 - **Mail the account sent itself doesn't count**, so a routine that sends email
   can't set itself off.
+- **Stripe:** each new event in the client's Stripe account, read with a
+  [restricted key that can only read events](services/stripe-events.md). **Which
+  events** takes Stripe's names (`invoice.paid`, or `charge.*`); empty is every one.
 - Several routines can watch the same account: it's looked at once, and each
   routine decides for itself.
 - Each routine also has a limit per day, and can have one per hour.

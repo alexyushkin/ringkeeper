@@ -1,4 +1,6 @@
 """Payments: Square, Helcim, Lemon Squeezy, Clover, Braintree, BILL, and Plaid for bank data.
+Stripe events: a restricted key that reads events only, for routines (Stripe itself is a
+signed-in MCP server, in remote).
 
 Holds, by the user's rule: payment links, invoices and customers wait for approval; charges,
 refunds, captures, voids, subscription changes, dispute responses and bill payments need
@@ -445,6 +447,56 @@ LEMON_SQUEEZY = Vendor(
 )  # fmt: skip
 
 
+# --- Stripe events ---
+# What routines watch. Stripe's own MCP server (remote) is for working in Stripe; this reads
+# its list of events with a restricted key that can do nothing else.
+
+STRIPE_KEY = r"rk_(live|test)_[A-Za-z0-9]{10,}"
+STRIPE_SIGNING = r"whsec_[A-Za-z0-9+/=]{10,}"
+
+
+def _stripe_env(fields: JSON) -> Env | None:
+    key = str(fields.get("api_key") or "")
+    if key.startswith("rk_live_"):
+        return Env.PROD
+    return Env.DEV if key.startswith("rk_test_") else None
+
+
+def _stripe_who(found: JSON) -> str:
+    events = cast(list[JSON], found.get("data") or [])
+    if not events:
+        return "the key reads events; there are none yet"
+    return f"the key reads events, in {'live' if events[0].get('livemode') else 'test'} mode"
+
+
+STRIPE_EVENTS = Vendor(
+    "stripe_events", "Stripe events", "Payments", "Invoice paid, payment failed, new customer",
+    "https://api.stripe.com/v1",
+    auth=Auth("bearer"),
+    secrets=(
+        Secret("api_key", "Restricted key", "Starts rk_live_ or rk_test_. Events: Read, and "
+               "nothing else", pattern=STRIPE_KEY),
+        Secret("webhook_secret", "Webhook signing secret", "Only for a server install that "
+               "Stripe can reach. Starts whsec_", pattern=STRIPE_SIGNING, required=False),
+    ),
+    probe="list_events", who=_stripe_who,
+    env_of=_stripe_env,
+    words=("stripe", "stripe events", "invoice paid", "payment failed", "payments"),
+    key_url="https://dashboard.stripe.com/apikeys/create",
+    steps="In Stripe, open Developers, then API keys, and choose Create restricted key. "
+    "Name it Ringkeeper, set Events to Read and leave everything else as None. A key made in a "
+    "sandbox or test mode reaches test data only.",
+    note="For routines that start when something happens in Stripe: an invoice paid, a "
+    "payment failed, a new customer. The key only reads events, so it can't change anything. "
+    "To work in Stripe itself, add Stripe from the catalog and sign in.",
+    ops=(
+        reads("list_events", "/events", "Recent events, newest first", "limit", "type",
+              "types[]", "created[gt]", "created[gte]", "starting_after", "ending_before"),
+        reads("get_event", "/events/{event_id}", "Read one event"),
+    ),
+)  # fmt: skip
+
+
 # --- Clover ---
 
 CLOVER_HOST = r"^scl(-sandbox\.dev)?\.clover\.com$"
@@ -869,4 +921,4 @@ BILL = Vendor(
     ),
 )  # fmt: skip
 
-VENDORS = (SQUARE, HELCIM, LEMON_SQUEEZY, CLOVER, BRAINTREE, PLAID, BILL)
+VENDORS = (SQUARE, HELCIM, LEMON_SQUEEZY, STRIPE_EVENTS, CLOVER, BRAINTREE, PLAID, BILL)

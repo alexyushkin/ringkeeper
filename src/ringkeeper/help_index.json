@@ -111,13 +111,13 @@
 "doc": "agents-and-routines",
 "anchor": "routines",
 "title": "Routines",
-"text": "A routine runs one agent with a prompt (**Routines › New routine**: the project, then its agent; you can create the agent right there): - **On a schedule:** every day, weekdays, chosen days, monthly or every few hours, at a time in your time zone. After the computer slept, one run makes up for the missed ones. - **When something happens:** a new email matching a search, a new Airtable record, a file added to the project's folder, or its webhook being called (on this computer only). Or something going wrong: see Automation watch below. - **By hand:** Run now. New routines start paused, with **Test run**. Each run is an ordinary task: reads run, changes wait for your approval like any other. Limits per run (steps, minutes, a dollar cap with an API key) and runs per day keep it in check. Pause one routine, a project's, or all of them (also from the tray). Templates to start from: fix a failed automation, daily digest, new-lead follow-up draft, weekly report, data sync check. Below them are recipes: an agent with its routines, from the starters, a file or a link."
+"text": "A routine runs one agent with a prompt (**Routines › New routine**: the project, then its agent; you can create the agent right there): - **On a schedule:** every day, weekdays, chosen days, monthly or every few hours, at a time in your time zone. After the computer slept, one run makes up for the missed ones. - **When something happens:** a new email matching a search, an event in Stripe (an invoice paid, a payment failed), a new Airtable record, a file added to the project's folder, or its webhook being called (on this computer only). Or something going wrong: see Automation watch below. - **By hand:** Run now. New routines start paused, with **Test run**. Each run is an ordinary task: reads run, changes wait for your approval like any other. Limits per run (steps, minutes, a dollar cap with an API key) and runs per day keep it in check. Pause one routine, a project's, or all of them (also from the tray). Templates to start from: fix a failed automation, daily digest, new-lead follow-up draft, weekly report, data sync check. Below them are recipes: an agent with its routines, from the starters, a file or a link."
 },
 {
 "doc": "agents-and-routines",
-"anchor": "how-a-routine-notices-new-email",
-"title": "How a routine notices new email",
-"text": "Ringkeeper looks at the client's own account every 2 minutes, reading only, and remembers where it left off. So nothing is missed between looks, and nothing that happened runs a routine twice, even if Ringkeeper restarts. What's already there when you turn a routine on doesn't count, and neither does what happened while it was paused. - **Email:** each new message in the Google account. If the app was off for more than about a week, Gmail can't say what's new since; Ringkeeper then looks at the last two days once and starts again from there. - **Mail the account sent itself doesn't count**, so a routine that sends email can't set itself off. - Several routines can watch the same account: it's looked at once, and each routine decides for itself. - Each routine also has a limit per day, and can have one per hour."
+"anchor": "how-a-routine-notices-new-email-or-a-payment",
+"title": "How a routine notices new email or a payment",
+"text": "Ringkeeper looks at the client's own account every 2 minutes, reading only, and remembers where it left off. So nothing is missed between looks, and nothing that happened runs a routine twice, even if Ringkeeper restarts. What's already there when you turn a routine on doesn't count, and neither does what happened while it was paused. - **Email:** each new message in the Google account. If the app was off for more than about a week, Gmail can't say what's new since; Ringkeeper then looks at the last two days once and starts again from there. - **Mail the account sent itself doesn't count**, so a routine that sends email can't set itself off. - **Stripe:** each new event in the client's Stripe account, read with a restricted key that can only read events. **Which events** takes Stripe's names (`invoice.paid`, or `charge.*`); empty is every one. - Several routines can watch the same account: it's looked at once, and each routine decides for itself. - Each routine also has a limit per day, and can have one per hour."
 },
 {
 "doc": "agents-and-routines",
@@ -1912,6 +1912,36 @@
 "anchor": "undo",
 "title": "Undo",
 "text": "Nothing here can be undone. A refund can't be taken back."
+},
+{
+"doc": "services/stripe-events",
+"anchor": "",
+"title": "Stripe events",
+"text": "For routines that start when something happens in a client's Stripe account: an invoice is paid, a payment fails, a new customer signs up. To work in Stripe itself (look things up, make a payment link), add **Stripe** from the catalog and sign in; that's a separate connection."
+},
+{
+"doc": "services/stripe-events",
+"anchor": "where-to-get-the-key",
+"title": "Where to get the key",
+"text": "In Stripe, open **Developers**, then **API keys**, and choose **Create restricted key**. Name it Ringkeeper, set **Events** to **Read** and leave everything else as **None**. Copy the key (it starts `rk_live_` or `rk_test_`) into the connection in Ringkeeper. A key made in a sandbox or test mode reaches test data only. A secret key (`sk_`) isn't taken: it could do much more than read events."
+},
+{
+"doc": "services/stripe-events",
+"anchor": "what-it-can-do",
+"title": "What it can do",
+"text": "- **Read:** the account's events, and one event at a time. Nothing else. - **Change:** nothing. The key can't, and the connection has no operation that would."
+},
+{
+"doc": "services/stripe-events",
+"anchor": "routines",
+"title": "Routines",
+"text": "Choose **When something happens**, then **Something happens in Stripe**, and this connection. Stripe is checked every 2 minutes. Each new event starts one run, with `{{event.what}}` (\"An invoice was paid: 125 USD, anna@northwind.example.\"), `{{event.event_type}}`, `{{event.amount}}`, `{{event.currency}}`, `{{event.customer}}` and `{{event.link}}` (the event in Stripe). **Which events** takes Stripe's names: `invoice.paid`, or `charge.*` for every charge event, separated by commas. Leave it empty for every event. A routine can also filter on the amount (**amount over**) and the customer's email (**sender**). Stripe keeps events for 30 days. If Ringkeeper was off longer, events from before then are gone; it carries on from what's there."
+},
+{
+"doc": "services/stripe-events",
+"anchor": "webhooks-server-installs",
+"title": "Webhooks (server installs)",
+"text": "Polling needs nothing from Stripe. A server that Stripe can reach can also be sent each event as it happens: 1. In Stripe, open **Developers**, then **Webhooks**, and add an endpoint: `https://<your server>/hooks/stripe/<connection ID>/events`, with the events you want. 2. Copy its **signing secret** (`whsec_...`) into the connection's **Webhook signing secret**. Every call is checked against that secret and must be under five minutes old; anything else gets \"not found\". An event that arrives by webhook and is also found by the next check runs a routine once. The desktop app isn't reachable from the internet, so it only polls."
 },
 {
 "doc": "services/clover",
