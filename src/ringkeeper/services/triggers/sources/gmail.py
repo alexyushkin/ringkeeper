@@ -25,6 +25,7 @@ WORDS = "a Google account"
 RESYNC = "newer_than:2d"  # after the history expired: the last two days, once
 SKIPPED_LABELS = {"DRAFT", "SPAM", "TRASH"}
 LIMIT = 50
+LATEST = 10
 
 
 def scope(config: Mapping[str, Any]) -> str:
@@ -65,6 +66,13 @@ async def narrow(read: Read, config: Mapping[str, Any], events: list[Event]) -> 
     found = await read("search_mail", query=query, limit=LIMIT)
     wanted = {event.external_id for event in events}
     return {str(m.get("id")) for m in cast(list[JSON], found.get("messages") or [])} & wanted
+
+
+async def latest(read: Read, config: Mapping[str, Any]) -> list[JSON]:
+    """The newest few messages a routine could run on (its own search, if it has one), for
+    Check match. Newest first."""
+    query = str(config.get("query") or "").strip() or "in:inbox"
+    return _messages(await read("search_mail", query=query, limit=LATEST))
 
 
 def narrows(config: Mapping[str, Any]) -> bool:

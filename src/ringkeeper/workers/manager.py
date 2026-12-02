@@ -48,6 +48,7 @@ from ringkeeper.services import (
     cleanup,
     connection_note,
     drafts,
+    dry_run,
     goes_on,
     holds,
     inbox,
@@ -548,7 +549,9 @@ class Manager:
             web = web_access.allowed(session, project)
             checks = list(project.checks)
             task_row = session.get(Task, job.task_id)
-            read_only = setup_check.from_check(session, task_row)
+            read_only = setup_check.from_check(session, task_row) or dry_run.from_task(
+                session, task_row
+            )
             agent = agents.of_task(session, task_row) if task_row is not None else None
             # Work on the code: on a branch. Anything else leaves git alone.
             # Check my setup only reads: no branch in the project's repository either.

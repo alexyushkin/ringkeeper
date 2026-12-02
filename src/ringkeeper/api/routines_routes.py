@@ -16,12 +16,14 @@ from sqlalchemy import select
 from ringkeeper.api.auth import AdminDep
 from ringkeeper.api.deps import OWNER, SessionDep, WriteSessionDep, require_owner
 from ringkeeper.config import get_settings
+from ringkeeper.db import session_scope
+from ringkeeper.errors import RuleViolationError
 from ringkeeper.models import Agent, Instance, Routine
 from ringkeeper.schemas import Input, ModelId
-from ringkeeper.services import admin_audit, agents, projects, routines, triggers
+from ringkeeper.services import admin_audit, agents, dry_run, projects, routines, triggers
 from ringkeeper.services.agents import AgentIn
 from ringkeeper.services.routines import RoutineIn
-from ringkeeper.services.triggers import pipeline
+from ringkeeper.services.triggers import check, pipeline
 
 router = APIRouter(dependencies=[AdminDep, Depends(require_owner)])
 hooks = APIRouter()
@@ -166,6 +168,8 @@ class RoutineOut(BaseModel):
     hook_url: str | None = None  # desktop: the whole address, on this computer
     # A server install: where the routine's Stripe account may send signed events.
     pushed_path: str | None = None
+    # An event routine's numbers: last started a run, runs events started, last look, error.
+    trigger_numbers: dict[str, Any] | None = None
     last_run_at: datetime | None = None
     last_status: str | None = None  # the last run's task status, or "skipped"
 
@@ -193,6 +197,7 @@ def _routine_out(session: SessionDep, routine: Routine) -> RoutineOut:
         if hook and settings.mode == "desktop" and settings.hooks_port
         else None,
         pushed_path=_pushed_path(session, routine) if settings.mode != "desktop" else None,
+        trigger_numbers=check.numbers(session, routine) if routine.trigger == "event" else None,
         last_run_at=last.created_at if last is not None else None, last_status=status,
     )  # fmt: skip
 
@@ -311,6 +316,62 @@ def run_routine(ident: str, data: RunIn, session: WriteSessionDep) -> dict[str, 
         "task_id": str(started.task.id) if started.task else None,
         "skipped": started.run.skipped,
     }
+
+
+async def _look(ident: str) -> tuple[check.Look, str]:
+    """Check match's look for this routine, and its name. Reads the database before the
+    service is asked, with no transaction open while it answers."""
+    settings = get_settings()
+    with session_scope(commit=False) as session:
+        routine = routines.get_routine(session, ident)
+        if routine.trigger != "event":
+            raise RuleViolationError(
+                "Only a routine that starts when something happens has events."
+            )
+        watch = check.watched(session, settings, routine)
+        logged = check.from_log(session, routine, watch.client)
+        name = routine.name
+    return await check.check(watch, logged), name
+
+
+@router.post("/routines/{ident}/check")
+async def check_match(ident: str) -> dict[str, Any]:
+    """The latest real event this trigger would see, and whether it passes and why. Reads
+    only; no model runs, so it's free."""
+    look, _ = await _look(ident)
+    return look.as_json()
+
+
+@router.post("/routines/{ident}/dry-run")
+async def dry_run_routine(ident: str) -> dict[str, Any]:
+    """One run on the event Check match shows: reading runs, and every change is refused and
+    reported as what it would have done (services.dry_run). The model runs, so it costs what
+    a run costs, and counts toward the client's monthly cap."""
+    look, name = await _look(ident)
+    if not look.found:
+        raise RuleViolationError(look.why)
+    with session_scope() as session:
+        routine = routines.get_routine(session, ident)
+        started = routines.start_run(
+            session, get_settings(), routine, dry_run.TRIGGER, event=look.fields
+        )
+        admin_audit.record(
+            session, "routine.run", f"dry run of routine {name}", by=OWNER,
+            project=routine.project.name,
+        )  # fmt: skip
+        return {
+            "run": str(started.run.id),
+            "task_id": str(started.task.id) if started.task else None,
+            "skipped": started.run.skipped,
+            "what": look.fields.get("what"),
+        }
+
+
+@router.get("/routines/{ident}/events")
+def routine_events(ident: str, session: SessionDep, limit: int = 50) -> list[dict[str, Any]]:
+    """The event log: what this routine's trigger saw, newest first, and what it did and why."""
+    routine = routines.get_routine(session, ident)
+    return check.log_of(session, routine, min(max(limit, 1), 200))
 
 
 @router.get("/routines/{ident}/runs")

@@ -43,6 +43,12 @@ async def poll(read: Read, config: Mapping[str, Any], cursor: Mapping[str, Any])
     return polled
 
 
+async def latest(read: Read, config: Mapping[str, Any]) -> list[JSON]:
+    """The newest few failed runs, for Check match. Newest first."""
+    polled = await poll(read, config, {"seen": []})
+    return list(reversed(polled.raws))
+
+
 def normalize(raw: JSON) -> Event:
     workflow = str(raw.get("workflowId") or "")
     name = str(raw.get("_name") or workflow)

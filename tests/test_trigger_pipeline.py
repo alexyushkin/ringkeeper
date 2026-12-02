@@ -76,7 +76,10 @@ class Mailbox:
             new = [m for m in self.messages if int(m["_history"]) > int(since)]
             return {"account": ACCOUNT, "history_id": str(self.history), "messages": new}
         if tool == "search_mail":
-            words = str(args.get("query") or "").replace("newer_than:2d", "").strip().lower()
+            query = (
+                str(args.get("query") or "").replace("newer_than:2d", "").replace("in:inbox", "")
+            )
+            words = query.strip().lower()
             found = [m for m in self.messages if not words or words in str(m["subject"]).lower()]
             return {"account": ACCOUNT, "messages": list(reversed(found))}
         raise AssertionError(f"unexpected read {tool}")

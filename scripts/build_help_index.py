@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / "src" / "ringkeeper" / "help_index.json"
 # The user guide. Not the notes for developers and releases.
 PAGES = (
-    "concepts", "connections", "agents-and-routines", "approvals", "undo", "passes",
+    "concepts", "connections", "agents-and-routines", "webhooks", "approvals", "undo", "passes",
     "from-connect",
     "client-month", "recipes",
     "notifications",

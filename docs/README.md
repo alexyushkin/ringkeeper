@@ -12,6 +12,7 @@
 - [Connections and shared tools](connections.md), and
   [each service](services/README.md): where to get its key, what's held
 - [Agents and routines](agents-and-routines.md)
+- [Webhooks on a server install](webhooks.md)
 - [Approvals and safety](approvals.md)
 - [Undo](undo.md)
 - [Working faster](working-faster.md): the quick request key, sending with Enter or

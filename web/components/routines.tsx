@@ -25,6 +25,7 @@ export interface RoutineData {
   max_steps: number;
   max_minutes: number;
   max_runs_per_day: number;
+  max_runs_per_hour?: number | null;
   notify: "app" | "channels" | "none";
   catch_up: boolean;
   paused: boolean;
@@ -33,6 +34,7 @@ export interface RoutineData {
   hook_path: string | null;
   hook_url: string | null;
   pushed_path?: string | null;
+  trigger_numbers?: TriggerNumbers | null;
   last_run_at: string | null;
   last_status: string | null;
 }
@@ -49,7 +51,25 @@ interface EventSpec {
   watch?: "checks" | "issues";
   branch?: string;
   url?: string; // website
-  filters?: { event_type?: string };
+  filters?: Filters;
+  allow_self?: boolean;
+}
+
+/** A trigger's plain conditions (services.triggers.filters): every one set must pass. */
+export interface Filters {
+  sender?: string;
+  subject?: string;
+  keyword?: string;
+  amount_over?: number;
+  channel?: string;
+  event_type?: string;
+}
+
+export interface TriggerNumbers {
+  fired_at: string | null;
+  event_runs: number;
+  looked_at: string | null;
+  error: string | null;
 }
 
 interface Schedule {
@@ -63,11 +83,17 @@ interface Schedule {
 
 type Template = Partial<RoutineData> & { name: string; prompt: string; trigger: RoutineData["trigger"] };
 
+/** Sources that are looked at (and so can be filtered); a webhook or a folder runs on each call or file. */
+const WATCHED = ["gmail", "stripe", "airtable", "n8n", "vercel", "github"];
+
 const DAYS: [string, string][] = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
 const TEMPLATE_HELP: Record<string, string> = {
   "fix-it": "When an n8n run, a deploy or a check fails, or a site goes down: why, and a fix to approve.",
   "daily-digest": "Weekday mornings: what changed and what needs you.",
   "lead-follow-up": "When a lead comes in: a follow-up email, as a draft.",
+  "client-replied": "When a client emails: a reply, as a draft for you to check.",
+  "invoice-paid": "When a Stripe invoice is paid: a thank-you, as a draft.",
+  "payment-failed": "When a Stripe payment fails: who, how much and what to do, on your phone.",
   "weekly-report": "Friday afternoons: the week, for the client.",
   "data-sync-check": "Every morning: do the connected systems agree?",
 };
@@ -157,14 +183,21 @@ export function NewRoutine({ project, agents, onCreated }: { project: string; ag
   if (!start) {
     return (
       <div className="space-y-2">
-        <p className="text-sm font-medium">Start from</p>
+        <p className="text-sm font-medium">When this happens, run this routine</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          {Object.entries(templates.data ?? {}).map(([key, template]) => (
-            <button key={key} type="button" onClick={() => setStart(template)} className="rounded-xl border border-line bg-surface p-3 text-left hover:border-accent">
-              <span className="block font-medium">{template.name}</span>
-              <span className="mt-1 block text-sm text-muted">{TEMPLATE_HELP[key] ?? ""}</span>
-            </button>
-          ))}
+          {Object.entries(templates.data ?? {})
+            .filter(([, template]) => template.trigger === "event")
+            .map(([key, template]) => (
+              <TemplateTile key={key} template={template} help={TEMPLATE_HELP[key]} onPick={setStart} />
+            ))}
+        </div>
+        <p className="pt-2 text-sm font-medium">On a schedule, or your own</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {Object.entries(templates.data ?? {})
+            .filter(([, template]) => template.trigger !== "event")
+            .map(([key, template]) => (
+              <TemplateTile key={key} template={template} help={TEMPLATE_HELP[key]} onPick={setStart} />
+            ))}
           <button type="button" onClick={() => setStart({ name: "", prompt: "", trigger: "manual" })} className="rounded-xl border border-dashed border-line p-3 text-left hover:border-accent">
             <span className="block font-medium">Blank</span>
             <span className="mt-1 block text-sm text-muted">Your own instructions and timing.</span>
@@ -177,6 +210,15 @@ export function NewRoutine({ project, agents, onCreated }: { project: string; ag
     );
   }
   return <RoutineForm project={project} agents={agents} start={start} onSaved={onCreated} onCancel={() => setStart(null)} />;
+}
+
+function TemplateTile({ template, help, onPick }: { template: Template; help?: string; onPick: (t: Template) => void }) {
+  return (
+    <button type="button" onClick={() => onPick(template)} className="rounded-xl border border-line bg-surface p-3 text-left hover:border-accent">
+      <span className="block font-medium">{template.name}</span>
+      <span className="mt-1 block text-sm text-muted">{help ?? ""}</span>
+    </button>
+  );
 }
 
 /** New routine from the Routines page: the project, then its agent (making one there
@@ -240,14 +282,17 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
   const [trigger, setTrigger] = useState<RoutineData["trigger"]>(base?.trigger ?? "manual");
   const [schedule, setSchedule] = useState<Schedule>(base?.schedule ?? { every: "weekdays", time: "08:00" });
   const [source, setSource] = useState(base?.event?.source ?? "webhook");
+  const setFilter = (key: keyof Filters, value: string | number | undefined) =>
+    setWatch((w) => ({ ...w, filters: { ...w.filters, [key]: value === "" ? undefined : value } }));
   const [watch, setWatch] = useState<EventSpec>(base?.event ?? { source: "webhook" });
   const detail = useApi<{ instances: { name: string; type: string; vendor?: string | null }[] }>(`projects/${project}`);
   const ofType = (type: string, vendor?: string) => (detail.data?.instances ?? []).filter((i) => i.type === type && (vendor === undefined || i.vendor === vendor)).map((i): [string, string] => [i.name, i.name]);
   const [steps, setSteps] = useState(String(existing?.max_steps ?? 40));
   const [minutes, setMinutes] = useState(String(existing?.max_minutes ?? 15));
-  const [perDay, setPerDay] = useState(String(existing?.max_runs_per_day ?? 10));
+  const [perDay, setPerDay] = useState(String(base?.max_runs_per_day ?? 10));
+  const [perHour, setPerHour] = useState(base?.max_runs_per_hour ? String(base.max_runs_per_hour) : "");
   const [budget, setBudget] = useState(existing?.budget_usd ? String(existing.budget_usd) : "");
-  const [notify, setNotify] = useState<RoutineData["notify"]>(existing?.notify ?? "app");
+  const [notify, setNotify] = useState<RoutineData["notify"]>(base?.notify ?? "app");
   const [catchUp, setCatchUp] = useState(existing?.catch_up ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -260,6 +305,7 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
       schedule: trigger === "schedule" ? schedule : null,
       event: trigger === "event" ? { ...watch, source, ...(source === "github" ? { watch: watch.watch ?? "checks" } : {}) } : null,
       max_steps: Number(steps), max_minutes: Number(minutes), max_runs_per_day: Number(perDay),
+      max_runs_per_hour: trigger === "event" && perHour.trim() ? Number(perHour) : null,
       budget_usd: budget.trim() ? Number(budget) : null, notify, catch_up: catchUp, tz: browserZone(),
     };
     try {
@@ -395,6 +441,18 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
             </>
           ) : null}
           {source === "website" ? <Field label="Website address" value={watch.url ?? ""} onChange={(v) => setWatch((w) => ({ ...w, url: v.trim() }))} placeholder="https://acme.example" /> : null}
+          {WATCHED.includes(source) ? (
+            <fieldset className="space-y-2 border-t border-line pt-2">
+              <legend className="text-sm font-medium">Only when (optional, all must match)</legend>
+              {source === "gmail" || source === "stripe" ? (
+                <Field label={source === "stripe" ? "The customer's email" : "From"} value={watch.filters?.sender ?? ""} onChange={(v) => setFilter("sender", v)} placeholder="anna@acme.example, or @acme.example" />
+              ) : null}
+              {source === "gmail" ? <Field label="The subject contains" value={watch.filters?.subject ?? ""} onChange={(v) => setFilter("subject", v)} placeholder="invoice" /> : null}
+              {source === "stripe" ? <Field label="The amount is over" type="number" value={watch.filters?.amount_over === undefined ? "" : String(watch.filters.amount_over)} onChange={(v) => setFilter("amount_over", v.trim() ? Number(v) : undefined)} placeholder="500" /> : null}
+              <Field label="It mentions" value={watch.filters?.keyword ?? ""} onChange={(v) => setFilter("keyword", v)} placeholder="urgent" />
+              {source === "gmail" ? <Toggle label="Also mail the account sent itself" checked={watch.allow_self ?? false} onChange={(on) => setWatch((w) => ({ ...w, allow_self: on || undefined }))} hint="Off: a routine that sends email can't set itself off." /> : null}
+            </fieldset>
+          ) : null}
           <p className="text-xs text-muted">
             {source === "webhook"
               ? "The address appears once it's saved. It answers only on this computer; calls from the internet aren't supported yet."
@@ -410,6 +468,7 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
         <Field label="Steps per run" type="number" value={steps} onChange={setSteps} />
         <Field label="Minutes per run" type="number" value={minutes} onChange={setMinutes} />
         <Field label="Runs a day, at most" type="number" value={perDay} onChange={setPerDay} />
+        {trigger === "event" ? <Field label="Runs an hour, at most" type="number" value={perHour} onChange={setPerHour} placeholder="No limit" /> : null}
         <Field label="$ cap per run" type="number" value={budget} onChange={setBudget} placeholder="default" hint="Only applies when Claude is connected with an API key (Settings › Claude)." />
       </div>
       <Select
@@ -458,6 +517,7 @@ export const TRIGGER: Record<string, string> = {
   event: "Event",
   manual: "Run now",
   test: "Test run",
+  "dry-run": "Dry run",
 };
 
 export function RunStatus({ run }: { run: Run }) {
