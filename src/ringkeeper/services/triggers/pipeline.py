@@ -262,21 +262,41 @@ def ingest(
     return row
 
 
-def store(session: Session, found: Fetched, now: datetime) -> list[TriggerEvent]:
-    """What a look found: its events, written once, and where the next look starts."""
-    watch = found.watch
-    row = session.scalar(
+def cursor_row(session: Session, watch: Watch) -> TriggerCursor | None:
+    return session.scalar(
         select(TriggerCursor).where(
             TriggerCursor.client == watch.client, TriggerCursor.source == watch.source,
             TriggerCursor.connection == watch.connection, TriggerCursor.scope == watch.scope,
         )
     )  # fmt: skip
-    if row is None:
-        row = TriggerCursor(
-            client=watch.client, source=watch.source, connection=watch.connection,
-            scope=watch.scope, cursor={},
-        )  # fmt: skip
-        session.add(row)
+
+
+def _cursor_of(session: Session, watch: Watch) -> TriggerCursor:
+    """The watch's cursor row, made if it's new. Another process may make it at the same
+    moment (two schedulers on one database): then that one is used."""
+    found = cursor_row(session, watch)
+    if found is not None:
+        return found
+    made = TriggerCursor(
+        client=watch.client, source=watch.source, connection=watch.connection,
+        scope=watch.scope, cursor={},
+    )  # fmt: skip
+    try:
+        with session.begin_nested():
+            session.add(made)
+            session.flush()
+    except IntegrityError:
+        found = cursor_row(session, watch)
+        if found is None:
+            raise
+        return found
+    return made
+
+
+def store(session: Session, found: Fetched, now: datetime) -> list[TriggerEvent]:
+    """What a look found: its events, written once, and where the next look starts."""
+    watch = found.watch
+    row = _cursor_of(session, watch)
     row.polled_at = now
     if found.error is not None or found.polled is None:
         row.error = found.error

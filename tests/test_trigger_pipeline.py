@@ -396,3 +396,27 @@ def test_a_trigger_s_filters_are_checked_when_saved(box: Mailbox) -> None:
     ident = trigger("Often", every_minutes=0)
     with session_scope(commit=False) as session:
         assert (routines.get_routine(session, ident).event or {})["every_minutes"] == 1
+
+
+def test_a_cursor_another_process_just_made_is_used(
+    box: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two schedulers on one database: the other one wrote this watch's cursor between this
+    look's check for it and its save. The save uses that row instead of failing."""
+    trigger("Client replies")
+    tick(at(0.5))  # the cursor exists now
+    seen = {"first": True}
+    real = pipeline.cursor_row
+
+    def not_yet(session: Any, watch: Any) -> Any:
+        if seen["first"]:
+            seen["first"] = False
+            return None  # as if the other scheduler's row wasn't committed yet
+        return real(session, watch)
+
+    monkeypatch.setattr(pipeline, "cursor_row", not_yet)
+    box.arrive("m1", "anna@northwind.example", "Hello", at(1))
+    started = tick(at(3))
+    assert [s.run.event["message_id"] for s in started if s.run.event] == ["m1"]
+    with session_scope(commit=False) as session:
+        assert session.scalar(select(func.count()).select_from(TriggerCursor)) == 1
