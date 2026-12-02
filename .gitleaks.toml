@@ -12,6 +12,7 @@ regexes = [
   '''^wrkspc_01AbC$''',  # a made-up Anthropic workspace ID
   '''^--api-key=abc123$''',  # a fake CLI argument
   '''^xapp-1-A111-2222-fakeapptokenvalue$''',  # the fake Slack app token (fake_chat)
+  '''^xoxb-1234567890-0987654321-$''',  # the start of the fake Slack bot token (test_trigger_slack)
   '''^n8n-key-1234567890$''',  # the fake n8n key in a project's .env (test_conveniences)
   '''^fof-key-123456$''',  # a fake Forms On Fire key in a .env (test_detection)
   '''^sk_live_fake123456$''',  # a fake Stripe key in a .env (test_detection)
