@@ -3,7 +3,7 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
-## Unreleased
+## 0.1.0-beta.51 (2026-12-02)
 
 - **Routines notice sooner and never run twice on one event.** A routine that starts
   when something happens now looks every 2 minutes instead of 5, and remembers where
