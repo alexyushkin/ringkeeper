@@ -87,11 +87,11 @@ def turn_on(ident: str, now: datetime) -> None:
 
 def tick(now: datetime) -> list[routines.Started]:
     """As the scheduler does it: watches fetched first, then one transaction."""
-    from ringkeeper.services import routine_events  # noqa: PLC0415
+    from ringkeeper.services.triggers import pipeline  # noqa: PLC0415
 
     with session_scope(commit=False) as session:
-        watches = routines.due_watches(session, get_settings(), now)
-    fetched = routine_events.fetch_all(watches, now)
+        watches = pipeline.due_watches(session, get_settings(), now)
+    fetched = pipeline.fetch_all(watches)
     with session_scope() as session:
         started = routines.tick(session, get_settings(), now, fetched)
         session.flush()
@@ -386,20 +386,25 @@ def test_agents_and_routines_through_the_api(owner: TestClient, tmp_path: Path) 
 
 
 def test_a_new_airtable_record_starts_one_run(gi: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from ringkeeper.services import routine_events  # noqa: PLC0415
+    from ringkeeper.services.triggers.base import Polled  # noqa: PLC0415
+    from ringkeeper.services.triggers.sources import airtable  # noqa: PLC0415
 
     get_vault().store("file://gi/airtable", "pat-not-real")
     with session_scope() as session:
         make_instance(session, "gi-airtable", type=InstanceType.AIRTABLE,
                       secret_ref="file://gi/airtable")  # fmt: skip
     bind("gi", "gi-airtable")
-    records: list[tuple[str, dict[str, Any]]] = [("rec1", {"Name": "Old lead"})]
+    records: list[dict[str, Any]] = [
+        {"id": "rec1", "fields": {"Name": "Old lead"}, "createdTime": "2026-11-01T09:00:00Z"}
+    ]
 
-    async def fake(_target: Any, event: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
-        assert event["table"] == "Leads"
-        return list(records)
+    async def fake(_read: Any, config: dict[str, Any], cursor: dict[str, Any]) -> Polled:
+        assert config["table"] == "Leads"
+        seen = list(cursor.get("seen") or [])
+        new = [r for r in records if r["id"] not in seen] if "since" in cursor else []
+        return Polled(new, {"since": "x", "seen": seen + [r["id"] for r in records]})
 
-    monkeypatch.setitem(routine_events.POLLERS, "airtable", fake)
+    monkeypatch.setattr(airtable, "poll", fake)
     event = {
         "source": "airtable",
         "connection": "gi-airtable",
@@ -409,10 +414,12 @@ def test_a_new_airtable_record_starts_one_run(gi: Path, monkeypatch: pytest.Monk
     ident = routine(trigger="event", event=event, schedule=None, prompt="Follow up {{event.Name}}")
     turn_on(ident, at("2026-11-02T09:00:00"))
     assert tick(at("2026-11-02T09:00:30")) == []  # the first look only notes what's there
-    records.append(("rec2", {"Name": "Anna"}))
-    assert tick(at("2026-11-02T09:02:00")) == []  # checked every 5 minutes
+    records.append(
+        {"id": "rec2", "fields": {"Name": "Anna"}, "createdTime": "2026-11-02T09:01:00Z"}
+    )
+    assert tick(at("2026-11-02T09:02:00")) == []  # checked every 2 minutes
     fired = tick(at("2026-11-02T09:06:00"))
-    assert [s.run.event for s in fired] == [{"Name": "Anna"}]
+    assert [(s.run.event or {}).get("Name") for s in fired] == ["Anna"]
     assert tick(at("2026-11-02T09:12:00")) == []  # once per record
     with session_scope() as session:
         assert session.scalars(select(Task)).one().prompt == "Follow up Anna"

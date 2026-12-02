@@ -333,6 +333,7 @@ class Routine(TimestampMixin, Base):
     max_steps: Mapped[int] = mapped_column(Integer, server_default=text("40"))
     max_minutes: Mapped[int] = mapped_column(Integer, server_default=text("15"))
     max_runs_per_day: Mapped[int] = mapped_column(Integer, server_default=text("10"))
+    max_runs_per_hour: Mapped[int | None] = mapped_column(Integer)  # events; none: no hourly cap
     notify: Mapped[str] = mapped_column(Text, server_default="app")  # app, channels, none
     catch_up: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     paused: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
@@ -370,6 +371,66 @@ class RoutineRun(Base):
     due_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     skipped: Mapped[str | None] = mapped_column(Text)  # why it didn't start
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
+
+
+class TriggerEvent(Base):
+    """Something that happened in a client's connected account (a new email, a paid invoice),
+    as its source wrote it down (services.triggers). Each one is matched once against every
+    routine allowed to use that connection; `outcomes` says what each did with it, and why.
+    The same event (client, source, key) is written once, however often it's seen."""
+
+    __tablename__ = "trigger_events"
+    __table_args__ = (
+        UniqueConstraint("client", "source", "dedupe_key", name="uq_trigger_events_dedupe"),
+        Index("ix_trigger_events_status", "status", "created_at"),
+        Index("ix_trigger_events_client", "client", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    client: Mapped[str] = mapped_column(Text)  # the connection's owner (clients.key)
+    source: Mapped[str] = mapped_column(Text)  # gmail, stripe, airtable, ...
+    connection: Mapped[str] = mapped_column(Text, server_default="")  # none: a website
+    scope: Mapped[str] = mapped_column(Text, server_default="")  # what was watched (a table...)
+    # Only this routine's (a webhook, a file in its project's folder): none, every routine's.
+    routine_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("routines.id", ondelete="CASCADE", name="fk_trigger_events_routine")
+    )
+    type: Mapped[str] = mapped_column(Text)  # email.received, invoice.paid, ...
+    external_id: Mapped[str] = mapped_column(Text)  # the source's own id for it
+    dedupe_key: Mapped[str] = mapped_column(Text)
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    payload: Mapped[dict[str, Any]] = mapped_column(Doc, server_default="{}")
+    from_self: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    status: Mapped[str] = mapped_column(Text, server_default="new")  # new, done
+    outcomes: Mapped[list[Any]] = mapped_column(Doc, server_default="[]")
+    matched_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
+
+
+class TriggerCursor(TimestampMixin, Base):
+    """Where a source's last look at one connection left off (a Gmail history id, the last
+    Stripe event): every routine watching the same thing shares it. It starts at "now"."""
+
+    __tablename__ = "trigger_cursors"
+    __table_args__ = (
+        UniqueConstraint(
+            "client", "source", "connection", "scope", name="uq_trigger_cursors_watch"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    client: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)
+    connection: Mapped[str] = mapped_column(Text, server_default="")
+    scope: Mapped[str] = mapped_column(Text, server_default="")
+    cursor: Mapped[dict[str, Any]] = mapped_column(Doc, server_default="{}")
+    polled_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    error: Mapped[str | None] = mapped_column(Text)
+    error_since: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class Shortcut(Base):

@@ -10,7 +10,8 @@ from datetime import UTC, datetime
 
 from ringkeeper.config import Settings
 from ringkeeper.db import session_scope
-from ringkeeper.services import routine_events, routines
+from ringkeeper.services import routines
+from ringkeeper.services.triggers import pipeline
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +27,8 @@ class Scheduler:
         # Watched services first, outside any transaction: a call the gateway refuses
         # writes to the audit log, which the tick's write lock would hold up.
         with session_scope(commit=False) as session:
-            watches = routines.due_watches(session, self.settings, now)
-        fetched = routine_events.fetch_all(watches, now)
+            watches = pipeline.due_watches(session, self.settings, now)
+        fetched = pipeline.fetch_all(watches)
         with session_scope() as session:
             started = routines.tick(session, self.settings, now, fetched)
         for one in started:

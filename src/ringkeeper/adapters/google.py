@@ -267,21 +267,80 @@ async def search_mail(
     listed = await _call(
         target, GMAIL, "GET", "/messages", params={"q": query or None, "maxResults": limit}
     )
-    found: list[JSON] = []
-    for item in cast(list[JSON], listed.get("messages") or [])[:limit]:
-        # Its text is fetched to make the preview; only the preview goes back.
-        message = await _call(
-            target, GMAIL, "GET", f"/messages/{item['id']}", params={"format": "full"}
-        )
-        payload = cast(JSON, message.get("payload") or {})
-        headers = _headers(payload)
-        found.append(
-            {"id": item["id"], "thread_id": message.get("threadId")}
-            | {k: headers.get(k, "") for k in ("from", "to", "subject", "date")}
-            | {"unread": "UNREAD" in cast(list[str], message.get("labelIds") or [])}
-            | {"preview": mail_text.preview(_text(payload)) or str(message.get("snippet", ""))}
-        )
+    found = [
+        await _summary(target, str(item["id"]))
+        for item in cast(list[JSON], listed.get("messages") or [])[:limit]
+    ]
     return {"account": target.config.get("email"), "messages": found}
+
+
+async def _summary(target: Target, message_id: str) -> JSON:
+    """A message as a search lists it. Its text is fetched to make the preview; only the
+    preview goes back."""
+    message = await _call(
+        target, GMAIL, "GET", f"/messages/{message_id}", params={"format": "full"}
+    )
+    payload = cast(JSON, message.get("payload") or {})
+    headers = _headers(payload)
+    labels = cast(list[str], message.get("labelIds") or [])
+    return (
+        {"id": message_id, "thread_id": message.get("threadId")}
+        | {k: headers.get(k, "") for k in ("from", "to", "subject", "date")}
+        | {"unread": "UNREAD" in labels, "labels": labels}
+        | {"received_ms": int(message.get("internalDate") or 0)}
+        | {"preview": mail_text.preview(_text(payload)) or str(message.get("snippet", ""))}
+    )
+
+
+HistoryId = Annotated[
+    str,
+    Field(
+        description="Where the last look left off: the history_id it answered. Empty: only "
+        "say where the mailbox is now.",
+        max_length=40,
+        pattern=r"^\d*$",
+    ),
+]
+HISTORY_PAGES = 5  # a long absence pages through at most this many (100 changes each)
+
+
+@read
+async def mail_changes(target: Target, since: HistoryId = "", limit: Limit = 25) -> JSON:
+    """What arrived in the mailbox since an earlier point, for watching it: new messages,
+    oldest first (id, from, to, subject, date, labels, preview), and the history_id to look
+    from next. With no `since`, only where the mailbox is now. `expired` means Gmail no
+    longer has that point (the mailbox wasn't looked at for a while): search_mail instead,
+    then start again from where it is now."""
+    _need(target, "mail_read")
+    account = target.config.get("email")
+    if not since:
+        profile = await _call(target, GMAIL, "GET", "/profile")
+        return {"account": account, "history_id": str(profile.get("historyId")), "messages": []}
+    ids: list[str] = []
+    newest = since
+    token: str | None = None
+    for _ in range(HISTORY_PAGES):
+        params = {
+            "startHistoryId": since, "historyTypes": "messageAdded", "maxResults": 100,
+            "pageToken": token,
+        }  # fmt: skip
+        try:
+            page = await _call(target, GMAIL, "GET", "/history", params=params)
+        except ToolError as error:
+            if "returned 404" in str(error):  # Gmail keeps about a week of history
+                return {"account": account, "expired": True, "messages": []}
+            raise
+        newest = str(page.get("historyId") or newest)
+        for change in cast(list[JSON], page.get("history") or []):
+            for added in cast(list[JSON], change.get("messagesAdded") or []):
+                ident = str(cast(JSON, added.get("message") or {}).get("id") or "")
+                if ident and ident not in ids:
+                    ids.append(ident)
+        token = cast(str | None, page.get("nextPageToken"))
+        if not token:
+            break
+    found = [await _summary(target, ident) for ident in ids[-limit:]]
+    return {"account": account, "history_id": newest, "messages": found}
 
 
 @read
@@ -1298,6 +1357,7 @@ async def delete_comment(target: Target, comment_id: CommentId) -> JSON:
 # Which accesses each tool can use (any one of them).
 NEEDS: dict[str, tuple[str, ...]] = {
     "search_mail": ("mail_read",),
+    "mail_changes": ("mail_read",),
     "read_mail": ("mail_read",),
     "read_attachment": ("mail_read",),
     "view_attachment": ("mail_read",),
@@ -1367,7 +1427,8 @@ ADAPTER = Adapter(
     tools=tuple(
         _asks_first(t) if t.kind is ToolKind.WRITE else t
         for t in (
-            search_mail, read_mail, read_attachment, view_attachment, save_attachment,
+            search_mail, mail_changes, read_mail, read_attachment, view_attachment,
+            save_attachment,
             get_thread, send_mail, create_draft, trash_mail,
             search_files, read_file, view_file, save_file, upload_file, share_file,
             list_events, create_event,

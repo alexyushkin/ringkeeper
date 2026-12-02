@@ -3,6 +3,21 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
+## Unreleased
+
+- **Routines notice sooner and never run twice on one event.** A routine that starts
+  when something happens now looks every 2 minutes instead of 5, and remembers where
+  it left off. Several routines watching the same account share one look. Everything
+  that happened is kept in a log, with what each routine did about it and why. An
+  event never runs a routine twice, even after a restart.
+- **Email triggers read Gmail's own list of what's new**, so a message between two
+  looks is never missed. After the app was off for more than about a week, they look
+  at the last two days once instead. Mail the account sent itself no longer sets a
+  routine off, so a routine that sends email can't trigger itself.
+- **A limit per hour** for routines that start on events, next to the daily one.
+- **Fix: an email trigger's `{{event.snippet}}` was always empty.** It now has the
+  start of the message, also as `{{event.preview}}`.
+
 ## 0.1.0-beta.50 (2026-11-23)
 
 - **Your ChatGPT plan, for tasks, sorting requests and Help.** In the desktop app, **Settings

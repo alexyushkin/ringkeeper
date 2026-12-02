@@ -263,7 +263,8 @@ def _clean_tables(request: pytest.FixtureRequest) -> Iterator[None]:
                     "owner, owner_sessions, passkeys, login_attempts, trusts, "
                     "session_events, sessions, tasks, token_revocations, audit_events, "
                     "decisions, messages, threads, project_instances, projects, instances, "
-                    "clients, routine_runs, routines, agents, channels CASCADE"
+                    "clients, trigger_events, trigger_cursors, routine_runs, routines, agents, "
+                    "channels CASCADE"
                 )
             )
             return
