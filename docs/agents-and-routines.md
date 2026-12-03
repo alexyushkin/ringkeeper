@@ -78,6 +78,30 @@ every one you fill in must match:
 - **It mentions**: a word anywhere in the subject or the text.
 - **Runs an hour, at most**: on top of the daily limit, so a burst can't run it 50 times.
 
+### How often, and working hours
+
+- **Check every**: 2 minutes unless you choose otherwise, from every minute to every
+  hour. Several routines on one account are checked as often as the most eager of them.
+- **Only during working hours**: the days and times a routine may run on what happens,
+  in your time zone, such as weekdays 8:00 to 18:00. A window can cross midnight
+  (22:00 to 6:00 belongs to the day it starts). Outside the hours nothing is checked
+  for that routine and no AI runs. The routine page says when it starts again.
+- **What happens outside them**: **Run it when the hours start** (the default). The
+  first check of the morning finds what came in overnight, and each event still runs
+  only once. Or **Skip it**: the event log says each one came in outside the hours.
+  If another routine on the same account is in its hours, the event is noticed then,
+  and yours shows **later** in its event log until its hours start.
+
+A routine started by its webhook or by a file in its folder can have working hours too.
+Outside them, a call or a file is written down and waits for the hours, or is skipped; no
+AI runs meanwhile.
+
+- **Use for this project's routines** or **Use for every routine**, under the hours,
+  sets the same hours on every routine that starts when something happens, in one go.
+  Each keeps its place, and what's waiting for its hours.
+- Changing a routine's filters, hours or how often it checks doesn't start it again
+  from now: only changing what it watches does.
+
 ### Trying it: Check match, dry run, event log
 
 On a routine's page, under **When this happens**:

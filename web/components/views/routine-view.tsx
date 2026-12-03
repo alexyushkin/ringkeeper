@@ -182,7 +182,7 @@ interface LoggedEvent {
   type: string;
   what: string | null;
   link: string | null;
-  result: "ran" | "skipped" | "waiting";
+  result: "ran" | "skipped" | "waiting" | "held";
   why: string;
   task: string | null;
 }
@@ -232,8 +232,10 @@ function TriggerSection({ id, numbers, onRan }: { id: string; numbers: TriggerNu
         <p className="text-sm text-muted">
           {numbers.fired_at ? `Last started a run ${timeAgo(numbers.fired_at)}` : "Hasn't started a run yet"} · {numbers.event_runs} {numbers.event_runs === 1 ? "run" : "runs"} from events
           {numbers.looked_at ? ` · looked ${timeAgo(numbers.looked_at)}` : ""}
+          {numbers.hours ? ` · ${numbers.hours}` : ""}
         </p>
       ) : null}
+      {numbers?.opens_at ? <Alert tone="neutral">Outside its hours: nothing is checked until {new Date(numbers.opens_at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}.</Alert> : null}
       {numbers?.error ? <Alert>Last look: {numbers.error}</Alert> : null}
 
       <div className="flex flex-wrap gap-2">
@@ -283,7 +285,7 @@ function TriggerSection({ id, numbers, onRan }: { id: string; numbers: TriggerNu
             {events.map((e) => (
               <li key={e.id} className="rounded-lg border border-line p-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  {e.result === "ran" ? <Badge tone="good">ran</Badge> : e.result === "waiting" ? <Badge>waiting</Badge> : <Badge tone="warn">skipped</Badge>}
+                  {e.result === "ran" ? <Badge tone="good">ran</Badge> : e.result === "waiting" ? <Badge>waiting</Badge> : e.result === "held" ? <Badge tone="accent">later</Badge> : <Badge tone="warn">skipped</Badge>}
                   <span className="font-medium">{e.what ?? e.type}</span>
                   <span className="text-xs text-muted">{timeAgo(e.at)}</span>
                 </div>

@@ -5,7 +5,7 @@ import Link from "@/components/link";
 import { useState } from "react";
 
 import { AGENTS_AND_ROUTINES, ProjectAgentForm, ProjectPicker, type AgentData } from "@/components/agents";
-import { Alert, Badge, Button, Empty, Field, Loading, Select, StatusBadge, TextArea, Toggle, timeAgo } from "@/components/ui";
+import { Alert, Badge, Button, ConfirmButton, Empty, Field, Loading, Select, StatusBadge, TextArea, Toggle, timeAgo } from "@/components/ui";
 import { api, useApi } from "@/lib/client/api";
 import { routineHref } from "@/lib/client/routes";
 import { place, projectName, useScope } from "@/lib/client/scope";
@@ -54,7 +54,20 @@ interface EventSpec {
   channel?: string; // Slack
   filters?: Filters;
   allow_self?: boolean;
+  every_minutes?: number;
+  hours?: WorkingHours;
 }
+
+/** When a trigger may run on what happens (services.triggers.hours). */
+export interface WorkingHours {
+  days: string[];
+  start: string;
+  end: string;
+  tz?: string;
+  outside: "later" | "skip";
+}
+
+const EVERY_MINUTES = [1, 2, 5, 10, 15, 30, 60];
 
 /** A trigger's plain conditions (services.triggers.filters): every one set must pass. */
 export interface Filters {
@@ -71,6 +84,8 @@ export interface TriggerNumbers {
   event_runs: number;
   looked_at: string | null;
   error: string | null;
+  hours?: string | null;
+  opens_at?: string | null;
 }
 
 interface Schedule {
@@ -213,6 +228,27 @@ export function NewRoutine({ project, agents, onCreated }: { project: string; ag
   return <RoutineForm project={project} agents={agents} start={start} onSaved={onCreated} onCancel={() => setStart(null)} />;
 }
 
+/** These hours on many routines at once: the project's, or every one that starts when
+ * something happens. Each keeps its place and what's waiting for its hours. */
+function HoursForAll({ project, hours }: { project: string; hours: WorkingHours }) {
+  const [done, setDone] = useState<string | null>(null);
+  async function apply(where: string | null) {
+    const result = await api<{ changed: number }>("routine-hours", { method: "PUT", json: { hours, project: where, tz: hours.tz ?? browserZone() } });
+    setDone(`Set on ${result.changed} ${result.changed === 1 ? "routine" : "routines"}${where ? ` in ${projectName(where)}` : ""}. This one takes them when you save it.`);
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <ConfirmButton kind="secondary" question={`Use these hours on every routine in ${projectName(project)} that starts when something happens?`} confirm="Use them" onConfirm={() => apply(project)}>
+        Use for {projectName(project)}&apos;s routines
+      </ConfirmButton>
+      <ConfirmButton kind="secondary" question="Use these hours on every routine, for every client, that starts when something happens?" confirm="Use them everywhere" onConfirm={() => apply(null)}>
+        Use for every routine
+      </ConfirmButton>
+      {done ? <span className="text-muted">{done}</span> : null}
+    </div>
+  );
+}
+
 function TemplateTile({ template, help, onPick }: { template: Template; help?: string; onPick: (t: Template) => void }) {
   return (
     <button type="button" onClick={() => onPick(template)} className="rounded-xl border border-line bg-surface p-3 text-left hover:border-accent">
@@ -283,6 +319,8 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
   const [trigger, setTrigger] = useState<RoutineData["trigger"]>(base?.trigger ?? "manual");
   const [schedule, setSchedule] = useState<Schedule>(base?.schedule ?? { every: "weekdays", time: "08:00" });
   const [source, setSource] = useState(base?.event?.source ?? "webhook");
+  const setHours = (changes: Partial<WorkingHours>) =>
+    setWatch((w) => (w.hours ? { ...w, hours: { ...w.hours, ...changes } } : w));
   const setFilter = (key: keyof Filters, value: string | number | undefined) =>
     setWatch((w) => ({ ...w, filters: { ...w.filters, [key]: value === "" ? undefined : value } }));
   const [watch, setWatch] = useState<EventSpec>(base?.event ?? { source: "webhook" });
@@ -452,6 +490,49 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
             </>
           ) : null}
           {source === "website" ? <Field label="Website address" value={watch.url ?? ""} onChange={(v) => setWatch((w) => ({ ...w, url: v.trim() }))} placeholder="https://acme.example" /> : null}
+          <div className="space-y-2 border-t border-line pt-2">
+              {WATCHED.includes(source) ? (
+                <Select
+                  label="Check every"
+                  value={String(watch.every_minutes ?? 2)}
+                  onChange={(v) => setWatch((w) => ({ ...w, every_minutes: Number(v) === 2 ? undefined : Number(v) }))}
+                  options={EVERY_MINUTES.map((m): [string, string] => [String(m), m === 1 ? "minute" : m === 60 ? "hour" : `${m} minutes`])}
+                />
+              ) : null}
+              <Toggle
+                label="Only during working hours"
+                checked={Boolean(watch.hours)}
+                onChange={(on) => setWatch((w) => ({ ...w, hours: on ? { days: ["mon", "tue", "wed", "thu", "fri"], start: "08:00", end: "18:00", tz: browserZone(), outside: "later" } : undefined }))}
+                hint={WATCHED.includes(source) ? "Outside them nothing is checked and no AI runs." : "Outside them no AI runs: what comes in waits for the hours, or is skipped."}
+              />
+              {watch.hours ? (
+                <div className="space-y-2 rounded-lg border border-line p-2">
+                  <fieldset className="flex flex-wrap gap-3">
+                    <legend className="mb-1 text-sm font-medium">On</legend>
+                    {DAYS.map(([key, label]) => (
+                      <label key={key} className="flex items-center gap-1 text-sm">
+                        <input type="checkbox" checked={watch.hours?.days.includes(key) ?? false} onChange={(e) => setHours({ days: e.target.checked ? [...(watch.hours?.days ?? []), key] : (watch.hours?.days ?? []).filter((d) => d !== key) })} className="size-4 accent-[var(--color-accent)]" />
+                        {label}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Field label="From" type="time" value={watch.hours.start} onChange={(v) => setHours({ start: v })} />
+                    <Field label="Until" type="time" value={watch.hours.end} onChange={(v) => setHours({ end: v })} hint={`Your time (${watch.hours.tz ?? browserZone()}).`} />
+                  </div>
+                  <Select
+                    label="What happens outside them"
+                    value={watch.hours.outside}
+                    onChange={(v) => setHours({ outside: v as WorkingHours["outside"] })}
+                    options={[
+                      ["later", "Run it when the hours start"],
+                      ["skip", "Skip it"],
+                    ]}
+                  />
+                  <HoursForAll project={project} hours={watch.hours} />
+                </div>
+              ) : null}
+          </div>
           {WATCHED.includes(source) ? (
             <fieldset className="space-y-2 border-t border-line pt-2">
               <legend className="text-sm font-medium">Only when (optional, all must match)</legend>

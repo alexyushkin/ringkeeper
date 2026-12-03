@@ -367,6 +367,28 @@ async def dry_run_routine(ident: str) -> dict[str, Any]:
         }
 
 
+class HoursIn(BaseModel):
+    hours: dict[str, Any] | None = None  # days, start, end, outside; None: any time
+    project: str | None = None  # one project's routines; None: every routine
+    tz: str = "UTC"  # the owner's, when `hours` doesn't say
+
+
+@router.put("/routine-hours")
+def apply_hours(data: HoursIn, session: WriteSessionDep) -> dict[str, Any]:
+    """The same working hours on every routine that starts when something happens, in one
+    project or everywhere. Each keeps its place and what's held for it."""
+    if data.project is not None:
+        projects.get_project(session, data.project)
+    changed = routines.apply_hours(session, data.hours, project=data.project, tz=data.tz)
+    where = f"in {data.project}" if data.project else "everywhere"
+    said = "removed working hours" if not data.hours else "set working hours"
+    admin_audit.record(
+        session, "routine.update", f"{said} on {len(changed)} routines {where}", by=OWNER,
+        project=data.project,
+    )  # fmt: skip
+    return {"changed": len(changed), "routines": [r.name for r in changed]}
+
+
 @router.get("/routines/{ident}/events")
 def routine_events(ident: str, session: SessionDep, limit: int = 50) -> list[dict[str, Any]]:
     """The event log: what this routine's trigger saw, newest first, and what it did and why."""
@@ -420,5 +442,7 @@ async def webhook(
     started = routines.hook(
         session, get_settings(), ident, secret, body, key[:200] if key else None
     )
+    if isinstance(started, pipeline.Held):  # outside its hours: it runs when they start
+        return {"run": None, "started": False, "skipped": None, "later": started.why}
     return {"run": str(started.run.id), "started": started.task is not None,
             "skipped": started.run.skipped}  # fmt: skip

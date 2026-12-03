@@ -8,7 +8,7 @@ one with why it doesn't. A dry run (services.dry_run) then runs the routine on t
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from sqlalchemy import func, select
@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from ringkeeper.errors import RingkeeperError
 from ringkeeper.models import Routine, RoutineRun, TriggerEvent
-from ringkeeper.services.triggers import SOURCES, pipeline
+from ringkeeper.services.triggers import SOURCES, hours, pipeline
 from ringkeeper.services.triggers.base import Event
 from ringkeeper.services.triggers.filters import Verdict, verdict
 
@@ -61,6 +61,10 @@ def watched(session: Session, settings: Any, routine: Routine) -> Watched:
     config = dict(routine.event or {})
     client = pipeline.client_of(session, routine.project, str(config.get("connection") or ""))
     blocked = routines.blocked(session, settings, routine)
+    open_hours = hours.of(config)
+    now = datetime.now(UTC)
+    if blocked is None and open_hours is not None and not hours.is_open(open_hours, now):
+        blocked = f"it's outside its hours, which start {hours.opens_in_words(open_hours, now)}"
     return Watched(str(routine.id), routine.project.name, config, client, blocked)
 
 
@@ -68,6 +72,12 @@ def judge(config: Mapping[str, Any], event: Event) -> Verdict:
     """Whether the routine would run on this event (its trigger turned on, within its limits)."""
     if event.from_self and not config.get("allow_self"):
         return Verdict(False, SELF)
+    open_hours = hours.of(config)
+    if (
+        open_hours is not None and open_hours.outside == "skip"
+        and not hours.is_open(open_hours, event.occurred_at)
+    ):  # fmt: skip
+        return Verdict(False, f"it came in outside its hours ({hours.words(open_hours)})")
     return verdict(cast(dict[str, Any] | None, config.get("filters")), event.fields)
 
 
@@ -184,7 +194,16 @@ def numbers(session: Session, routine: Routine) -> dict[str, Any]:
         )
     ) or 0  # fmt: skip
     last = cast(dict[str, Any], state.get("last_event") or {})
+    open_hours = hours.of(routine.event)
+    now = datetime.now(UTC)
+    opens = (
+        hours.next_open(open_hours, now).isoformat()
+        if open_hours is not None and not hours.is_open(open_hours, now)
+        else None
+    )
     return {
         "fired_at": last.get("at"), "event_runs": runs, "looked_at": state.get("polled_at"),
         "error": state.get("error"),
+        "hours": hours.words(open_hours) if open_hours is not None else None,
+        "opens_at": opens,
     }  # fmt: skip

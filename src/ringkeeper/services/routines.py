@@ -42,7 +42,7 @@ from ringkeeper.services import (
     triggers,
 )
 from ringkeeper.services.runtime import effective
-from ringkeeper.services.triggers import pipeline
+from ringkeeper.services.triggers import hours, pipeline
 from ringkeeper.services.triggers.base import Event
 from ringkeeper.services.triggers.filters import checked as checked_filters
 
@@ -163,12 +163,13 @@ def _checked(data: RoutineIn, default_tz: str) -> tuple[RoutineIn, dict[str, Any
     if data.trigger == "schedule":
         schedule = parse({"tz": default_tz, **(data.schedule or {})}).as_json()
     if data.trigger == "event":
-        data = replace(data, event=_checked_event(data.event))
+        data = replace(data, event=_checked_event(data.event, default_tz))
     return data, schedule
 
 
-def _checked_event(given: dict[str, Any] | None) -> dict[str, Any]:
-    """An event trigger as stored: a known source, its filters checked, how often it looks."""
+def _checked_event(given: dict[str, Any] | None, default_tz: str) -> dict[str, Any]:
+    """An event trigger as stored: a known source, its filters checked, how often it looks,
+    and its working hours."""
     event = dict(given or {})
     if event.get("source") not in SOURCES:
         raise RuleViolationError(f"An event is one of {', '.join(SOURCES)}.")
@@ -178,6 +179,10 @@ def _checked_event(given: dict[str, Any] | None) -> dict[str, Any]:
         event["every_minutes"] = int(pipeline.every(event).total_seconds() // 60)
     if "allow_self" in event:
         event["allow_self"] = bool(event["allow_self"])
+    if event.get("hours"):
+        event["hours"] = hours.checked(cast(dict[str, Any], event["hours"]), default_tz).as_json()
+    else:
+        event.pop("hours", None)
     return event
 
 
@@ -286,10 +291,12 @@ def update_routine(session: Session, ident: str, data: RoutineIn) -> Routine:
     data, schedule = _checked(data, zone)
     if data.trigger == "event":
         check_event(routine.project, dict(data.event or {}))
-    changed_when = (data.trigger, schedule, data.event) != (
+    # What it watches changed: it starts again from now. Its filters, hours or how often it
+    # looks are only how it decides, so they keep its place (and anything held for its hours).
+    changed_when = (data.trigger, schedule, _watched(data.event)) != (
         routine.trigger,
         routine.schedule,
-        routine.event,
+        _watched(routine.event),
     )
     routine.agent_id, routine.name, routine.prompt = agent.id, data.name.strip(), data.prompt
     routine.trigger, routine.schedule = data.trigger, schedule
@@ -307,6 +314,31 @@ def update_routine(session: Session, ident: str, data: RoutineIn) -> Routine:
             _schedule_next(routine, now)
     session.flush()
     return routine
+
+
+TUNING = ("filters", "hours", "every_minutes", "allow_self")
+
+
+def _watched(event: dict[str, Any] | None) -> dict[str, Any] | None:
+    """An event trigger without how it decides: what it watches."""
+    return {k: v for k, v in event.items() if k not in TUNING} if event else event
+
+
+def apply_hours(
+    session: Session, given: dict[str, Any] | None, *, project: str | None, tz: str
+) -> list[Routine]:
+    """The same working hours (None: none) on every routine that starts when something
+    happens: one project's, or all of them. Their place, and what's held, are kept."""
+    stored = hours.checked(given, tz).as_json() if given else None
+    changed: list[Routine] = []
+    for routine in list_routines(session, project=project):
+        if routine.trigger != "event" or not routine.event:
+            continue
+        event = {k: v for k, v in routine.event.items() if k != "hours"}
+        routine.event = {**event, "hours": stored} if stored else event
+        changed.append(routine)
+    session.flush()
+    return changed
 
 
 def set_paused(session: Session, ident: str, paused: bool, now: datetime | None = None) -> Routine:
@@ -337,6 +369,8 @@ def describe_when(routine: Routine) -> str:
         source = _source(routine.event)
         event = routine.event or {}
         github = "a check fails" if event.get("watch") == "checks" else "an issue is opened"
+        open_hours = hours.of(event)
+        during = f", {hours.words(open_hours)}" if open_hours is not None else ""
         return {
             "webhook": "When its webhook is called (from this computer)",
             "folder": "When a file is added to the project's folder",
@@ -346,7 +380,9 @@ def describe_when(routine: Routine) -> str:
             "vercel": f"When a Vercel deploy of {event.get('project')} fails",
             "github": f"When {github} in {event.get('repo')}",
             "website": f"When {event.get('url')} stops answering",
-        }.get(source or "", f"On {source} events")
+            "stripe": "When something happens in Stripe",
+            "slack": f"When someone posts in #{str(event.get('channel') or '').lstrip('#')}",
+        }.get(source or "", f"On {source} events") + during
     return "When you run it"
 
 
@@ -548,7 +584,11 @@ def tick(
             started += _due(session, settings, routine, now)
         elif routine.trigger == "event" and _source(routine.event) == "folder":
             started += _new_files(session, settings, routine, now)
-    return started + pipeline.match_pending(session, settings, now)
+    return (
+        started
+        + pipeline.match_pending(session, settings, now)
+        + pipeline.release_held(session, settings, now)
+    )
 
 
 def _due(session: Session, settings: Settings, routine: Routine, now: datetime) -> list[Started]:
@@ -600,7 +640,9 @@ def _new_files(
     started: list[Started] = []
     for path in sorted(current - seen)[:MAX_FILES_PER_TICK]:
         event = Event("file.added", path, now, {"file": path})  # as before: no new fields
-        started.append(pipeline.deliver(session, settings, routine, "folder", event, now))
+        done = pipeline.deliver(session, settings, routine, "folder", event, now)
+        if isinstance(done, Started):
+            started.append(done)
     routine.state = {**routine.state, "files": sorted(current)}
     return started
 
@@ -629,9 +671,10 @@ def _listing(folder: Path, limit: int = 5000) -> set[str]:
 
 def hook(
     session: Session, settings: Settings, ident: str, secret: str, body: Any, key: str | None
-) -> Started:
+) -> "Started | pipeline.Held":
     """A call to a routine's webhook: one run, with the call's body as the event. The same
-    `key` (the caller's Idempotency-Key) is the same event: one run, however often it's sent."""
+    `key` (the caller's Idempotency-Key) is the same event: one run, however often it's sent.
+    Outside the routine's working hours it waits for them (Held), or is skipped."""
     routine = get_routine(session, ident)
     if not routine.hook_secret or not secrets.compare_digest(routine.hook_secret, secret):
         raise NotFoundError("no routine with that webhook")
