@@ -3,7 +3,7 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
-## Unreleased
+## 0.1.0-beta.52 (2026-12-02)
 
 - **Working hours for routines that start when something happens.** Choose the days
   and times a routine may run (weekdays 8:00 to 18:00, say). Outside them nothing is
