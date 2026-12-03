@@ -285,6 +285,9 @@ def test_an_event_fires_once_per_event(gi: Path) -> None:
         first = routines.hook(session, get_settings(), ident, secret, body, "lead-1")
         again = routines.hook(session, get_settings(), ident, secret, body, "lead-1")
         other = routines.hook(session, get_settings(), ident, secret, body, "lead-2")
+        assert isinstance(first, routines.Started)  # no working hours: it runs now
+        assert isinstance(again, routines.Started)
+        assert isinstance(other, routines.Started)
         assert first.run.id == again.run.id  # the same event: one run
         assert first.task is not None
         assert other.task is not None

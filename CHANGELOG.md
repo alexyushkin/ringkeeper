@@ -3,6 +3,20 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
+## Unreleased
+
+- **Working hours for routines that start when something happens.** Choose the days
+  and times a routine may run (weekdays 8:00 to 18:00, say). Outside them nothing is
+  checked and no AI runs. What came in meanwhile runs when the hours start, or is
+  skipped if you'd rather. Webhook and folder routines can have them too. One button
+  sets the same hours on every routine in a project, or everywhere.
+- **How often a routine checks**, from every minute to every hour (2 minutes unless you
+  change it).
+- Changing a routine's filters or hours no longer makes it start again from now, so
+  nothing in between is missed.
+- Stripe and Slack routines say what they watch in the routine list, instead of "On
+  stripe events".
+
 ## 0.1.0-beta.51 (2026-12-02)
 
 - **Routines notice sooner and never run twice on one event.** A routine that starts

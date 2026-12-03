@@ -51,7 +51,7 @@ from ringkeeper.models import (
     TriggerEvent,
 )
 from ringkeeper.services import bindings, clients
-from ringkeeper.services.triggers import SOURCES
+from ringkeeper.services.triggers import SOURCES, hours
 from ringkeeper.services.triggers.base import Event, Polled, Read
 from ringkeeper.services.triggers.filters import verdict
 from ringkeeper.vault import get_vault
@@ -64,6 +64,7 @@ MIN_MINUTES, MAX_MINUTES = 1, 60
 TIMEOUT_SECONDS = 60.0
 CLOCKS = timedelta(minutes=1)  # the service's clock and ours may differ this much
 MATCH_BATCH = 200
+HELD = "held"  # outside a routine's hours: decided again when they start
 WATCH = "watch:"  # the looks' session id, in the audit log
 SEARCH_MATCHES = "_search_matches"  # Gmail: the routines whose own search found it
 
@@ -141,6 +142,10 @@ def due_watches(session: Session, settings: Settings, now: datetime) -> list[Wat
             continue
         if routines.blocked(session, settings, routine) is not None:
             continue
+        if (open_hours := hours.of(routine.event)) is not None and not hours.is_open(
+            open_hours, now
+        ):
+            continue  # outside its hours: no look for it (the next one finds what happened)
         # A connection the project can't use still gets its look: the gateway refuses it,
         # the audit log says so, and the routine shows why it can't look. (Its events, if
         # any, would still go to no other client's routine: see `candidates`.)
@@ -419,6 +424,22 @@ def fields_of(row: TriggerEvent) -> dict[str, Any]:
     return {k: v for k, v in row.payload.items() if not k.startswith("_")}
 
 
+def _outside_hours(routine: Routine, row: TriggerEvent, now: datetime) -> Outcome | None:
+    """A routine with working hours: an event from outside them is skipped (if it says so),
+    and one it can't run on yet waits for the hours to start (`release_held`)."""
+    open_hours = hours.of(routine.event)
+    if open_hours is None:
+        return None
+    if open_hours.outside == "skip" and not hours.is_open(open_hours, row.occurred_at):
+        return Outcome(
+            routine, "skipped", f"it came in outside its hours ({hours.words(open_hours)})"
+        )
+    if not hours.is_open(open_hours, now):
+        when = hours.opens_in_words(open_hours, now)
+        return Outcome(routine, HELD, f"outside its hours: it runs {when}")
+    return None
+
+
 def decide(session: Session, settings: Settings, routine: Routine, row: TriggerEvent,
            now: datetime) -> Outcome:  # fmt: skip
     """What this routine does with this event, and why."""
@@ -426,6 +447,8 @@ def decide(session: Session, settings: Settings, routine: Routine, row: TriggerE
 
     if (why := why_not(session, settings, routine, row)) is not None:
         return Outcome(routine, "skipped", why)
+    if (outside := _outside_hours(routine, row, now)) is not None:
+        return outside
     fields = fields_of(row)
     passed = verdict(cast(dict[str, Any] | None, (routine.event or {}).get("filters")), fields)
     if not passed.passed:
@@ -449,8 +472,52 @@ def match(session: Session, settings: Settings, row: TriggerEvent, now: datetime
     row.outcomes = [o.as_json() for o in outcomes] or [
         {"result": "skipped", "why": "no routine watches this any more"}
     ]
-    row.status, row.matched_at = "done", now
+    row.status, row.matched_at = _status(row.outcomes), now
     return outcomes
+
+
+def _status(outcomes: list[dict[str, Any]]) -> str:
+    return HELD if any(o.get("result") == HELD for o in outcomes) else "done"
+
+
+def _decide_again(session: Session, settings: Settings, row: TriggerEvent,
+                  said: dict[str, Any], now: datetime) -> "Outcome | dict[str, Any]":  # fmt: skip
+    """A held event, for one routine, now: its decision, or why it can't be decided."""
+    routine = session.get(Routine, uuid.UUID(str(said.get("routine"))))
+    if routine is None:
+        return {**said, "result": "skipped", "why": "the routine was removed"}
+    if client_of(session, routine.project, row.connection) != row.client:
+        return {**said, "result": "skipped", "why": "its project can't use that connection now"}
+    return decide(session, settings, routine, row, now)
+
+
+def release_held(session: Session, settings: Settings, now: datetime) -> list["Started"]:
+    """Events a routine was outside its hours for: decided again now, so each runs once its
+    hours start. One that's still outside them stays held."""
+    rows = session.scalars(
+        select(TriggerEvent)
+        .where(TriggerEvent.status == HELD)
+        .order_by(TriggerEvent.created_at)
+        .limit(MATCH_BATCH)
+        .with_for_update(skip_locked=True)
+    ).all()
+    started: list[Started] = []
+    for row in rows:
+        decided: list[dict[str, Any]] = []
+        for said in cast(list[dict[str, Any]], row.outcomes or []):
+            again = (
+                said
+                if said.get("result") != HELD
+                else _decide_again(session, settings, row, said, now)
+            )
+            if isinstance(again, Outcome):
+                if again.started is not None and again.started.task is not None:
+                    started.append(again.started)
+                again = again.as_json()
+            decided.append(again)
+        row.outcomes = decided
+        row.status = _status(decided)
+    return started
 
 
 def match_pending(session: Session, settings: Settings, now: datetime) -> list["Started"]:
@@ -468,10 +535,29 @@ def match_pending(session: Session, settings: Settings, now: datetime) -> list["
     return started
 
 
+@dataclass(frozen=True)
+class Held:
+    """An event for one routine that came in outside its hours: it runs when they start."""
+
+    why: str
+
+
+def _skipped_run(session: Session, routine: Routine, key: str, event: Event, why: str,
+                 now: datetime) -> "Started":  # fmt: skip
+    from ringkeeper.services import routines  # noqa: PLC0415 (it imports this module)
+
+    run = RoutineRun(
+        routine_id=routine.id, trigger="event", event_key=key, skipped=why, event=event.fields,
+        created_at=now,
+    )  # fmt: skip
+    return routines.record(session, run)
+
+
 def deliver(session: Session, settings: Settings, routine: Routine, source: str, event: Event,
-            now: datetime) -> "Started":  # fmt: skip
+            now: datetime) -> "Started | Held":  # fmt: skip
     """An event for this routine only (a webhook call, a file in its folder): written down,
-    then this routine's run, or why not."""
+    then this routine's run, or why not. Outside its working hours it waits for them
+    (`release_held`), or is skipped, as the routine says."""
     from ringkeeper.services import routines  # noqa: PLC0415 (it imports this module)
 
     row = ingest(
@@ -479,14 +565,20 @@ def deliver(session: Session, settings: Settings, routine: Routine, source: str,
         scope="", routine_id=routine.id, event=event,
     )  # fmt: skip
     key = run_key(source, event.external_id)
-    if (why := routines.blocked(session, settings, routine)) is not None:
-        started = routines.record(
-            session,
-            RoutineRun(
-                routine_id=routine.id, trigger="event", event_key=key, skipped=why,
-                event=event.fields, created_at=now,
-            ),
-        )  # fmt: skip
+    open_hours = hours.of(routine.event)
+    blocked = routines.blocked(session, settings, routine)
+    closed = blocked is None and open_hours is not None and not hours.is_open(open_hours, now)
+    if closed and open_hours is not None and open_hours.outside == "later":
+        held = Held(f"outside its hours: it runs {hours.opens_in_words(open_hours, now)}")
+        if row is not None:
+            row.outcomes = [Outcome(routine, HELD, held.why).as_json()]
+            row.status, row.matched_at = HELD, now
+        return held
+    if blocked is not None:
+        started = _skipped_run(session, routine, key, event, blocked, now)
+    elif closed and open_hours is not None:
+        why = f"it came in outside its hours ({hours.words(open_hours)})"
+        started = _skipped_run(session, routine, key, event, why, now)
     else:
         started = routines.start_run(
             session, settings, routine, "event", now=now, event=event.fields, event_key=key
