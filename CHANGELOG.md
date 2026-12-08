@@ -3,6 +3,36 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
+## 0.1.0-beta.53 (2026-12-08)
+
+- **Different chats can work on different clients at once.** With a pass for every client, each
+  request from the AI app can name the client (or project) it's for. It runs with that
+  project's own connections, approvals and holds, and the client chosen in the app stays as it
+  was, so a scheduled task can work on one client while a chat works on another. The answer says
+  "Ran for …" when that isn't the chosen client, and Activity notes it. To make an AI app switch
+  to a client first, turn off **AI apps may use this client without switching** on the client's
+  Settings tab.
+- **Look only for a whole client.** A new switch on the client's Settings tab: tasks and AI apps
+  can still read the client's connections, but every change is refused and listed in Activity.
+- **Email replies as drafts.** A mailbox can now draft a reply itself: who it goes to (reply all
+  leaves out your own address), "Re:" once, the earlier message quoted underneath, and the
+  headers that keep it in the same conversation. It can also list the drafts and delete one
+  (only a message marked as a draft, with the name typed). Drafts are saved as read, a sender's
+  name can go in From, Bcc works on drafts, and the Drafts folder can be named when the server
+  doesn't say.
+- **Mailboxes:** a **Private Email (Namecheap)** choice; STARTTLS servers (port 143) as well as
+  SSL; a **Drafts only: never send** switch on a mailbox; and a mailbox with no sending server
+  works too, reading and saving drafts only.
+- **New connections:** Asana (through an Asana app of your own, under Developer apps), Namecheap
+  (runs on this computer with your API key) and DataForSEO's own AI tools. Stripe, Apify,
+  lemlist, Hunter and Metricool can also take a pasted key instead of signing in.
+- **Slow tools get time to start.** A tool's first start can take a couple of minutes while it
+  downloads (Twilio, ElevenLabs, Namecheap). Ringkeeper now waits up to 5 minutes, and after
+  signing in the page says Connected straight away while the tool's list loads behind.
+- **Send to Ringkeeper brings more over from Ringkeeper Connect:** Email (IMAP) comes over as a
+  mailbox set to Drafts only, with its server, name and Drafts folder, and each client's "use
+  without switching" and Look only settings come too.
+
 ## 0.1.0-beta.52 (2026-12-02)
 
 - **Working hours for routines that start when something happens.** Choose the days
