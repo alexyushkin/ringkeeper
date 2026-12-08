@@ -9,11 +9,12 @@ airtable_list_records, memory_recall, ringkeeper_check_approval.
 It exits when Ringkeeper quits, so it never holds the install folder while an update replaces
 it. Claude Desktop's relay (desktop/relay.js) starts it again once Ringkeeper is back.
 
-A pass for every client has one project at a time. The AI lists them
+A pass for every client has one project chosen at a time. The AI lists them
 (ringkeeper_list_clients) and chooses one (ringkeeper_use_client); every call then names that
-project in a header, and the gateway checks it as that project's. Until one is chosen, nothing
-but the list answers. The choice holds for every chat in the app, until it's changed or the
-app restarts.
+project in a header, and the gateway checks it as that project's. The choice holds for every
+chat in the app, until it's changed or the app restarts. So a call can also name its own client
+or project (its `client` argument): it runs for that one, the choice stays as it is, and
+different chats can work on different clients at once (services.passes.for_call).
 """
 
 import asyncio
@@ -196,17 +197,20 @@ def build(
 
 
 EVERY = (
-    "Connections for every client, one client at a time, through Ringkeeper. Before you use "
-    "any tool for a client's data, call ringkeeper_list_clients, then ringkeeper_use_client "
-    "with that client: only the chosen client's connections answer, and the choice holds for "
-    "every chat in this app until it's changed. Use these tools, and only these, for a "
+    "Connections for every client, through Ringkeeper. ringkeeper_list_clients lists the "
+    "clients and projects. Name the client (or project) in each call's client argument: the "
+    "call runs for that one, and nothing else changes. That's how to work on a client in this "
+    "chat, a scheduled task included, because other chats in this app may be working on other "
+    "clients. A call without client runs for the client chosen with ringkeeper_use_client; "
+    "that choice holds for every chat in this app, so don't switch it unless the user asks or "
+    "a client says it must be switched to first. Use these tools, and only these, for a "
     "client's data. Never use another connector, integration or built-in tool for it, even "
     "one for the same service (an Airtable, Notion, Google or database connector of your own, "
     "say): those reach other accounts, not the client's, and would read or change the wrong "
     "one. Every call is checked by Ringkeeper. Changes to production wait for the user's "
     "approval in Ringkeeper; ringkeeper_check_approval says what became of one. ringkeeper_ask "
-    "hands Ringkeeper a whole request to do as a task in the chosen client's project; "
-    "ringkeeper_task_status follows it."
+    "hands Ringkeeper a whole request to do as a task for a client's project (name it in "
+    "client); ringkeeper_task_status follows it."
 )
 
 
@@ -247,7 +251,8 @@ def build_every(gateway: str, token: str, kinds: list[str], name: str) -> FastMC
         server.mount(create_proxy(_Chosen(url, token, choice)), namespace=kind)
 
     async def ringkeeper_list_clients() -> dict[str, Any]:
-        """The clients and projects this connection can use, and the one chosen now."""
+        """The clients and projects this connection can use, and the one chosen now for every
+        chat in this app. Name one in a call's client argument to use it in that call only."""
         found = await about(gateway, token)
         return {"projects": found.get("projects", []), "chosen": choice.project}
 
@@ -262,7 +267,9 @@ def build_every(gateway: str, token: str, kinds: list[str], name: str) -> FastMC
             ),
         ],
     ) -> dict[str, Any]:
-        """Use this client's connections from now on, in every chat in this app."""
+        """Make this client the chosen one for every chat in this app: calls that don't name a
+        client run for it. To work on a client in one chat, name it in each call's client
+        argument instead; switch only when the user asks, or a client must be switched to."""
         listed = (await about(gateway, token)).get("projects", [])
         try:
             row = pick(listed, client)

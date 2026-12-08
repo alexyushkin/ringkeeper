@@ -59,7 +59,8 @@ async def test_every_tool_takes_instance_and_declares_its_kind(gateway: str) -> 
     assert set(tools) == {
         "list_tables", "describe_table", "query", "execute", "list_instances", "read_more",
     }  # fmt: skip
-    assert tools.pop("list_instances").input_schema.get("properties", {}) == {}
+    # Only a pass for every client names a client: which one's instances to list.
+    assert set(tools.pop("list_instances").input_schema.get("properties", {})) == {"client"}
     # A kept result is the session's own, whichever instance it came from.
     assert set(tools.pop("read_more").input_schema["properties"]) == {
         "continuation", "offset", "limit", "fields", "where", "page",
@@ -68,6 +69,8 @@ async def test_every_tool_takes_instance_and_declares_its_kind(gateway: str) -> 
     for tool in tools.values():
         assert "instance" in tool.input_schema["properties"]
         assert "instance" not in tool.input_schema.get("required", [])
+        assert "client" in tool.input_schema["properties"]  # a pass for every client names one
+        assert "client" not in tool.input_schema.get("required", [])
         assert "target" not in tool.input_schema["properties"]
     assert tools["query"].annotations is not None
     assert tools["query"].annotations.read_only_hint is True

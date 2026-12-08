@@ -30,6 +30,10 @@ export interface Client {
   cap_usd?: number | null;
   default_project?: string | null;
   own?: boolean;
+  /** AI apps with a pass for every client may name it in a call without switching to it. */
+  use_without_switching?: boolean;
+  /** Nothing is changed for it, by a task or an AI app. */
+  look_only?: boolean;
 }
 
 /** A project as the switcher and the names need it. */

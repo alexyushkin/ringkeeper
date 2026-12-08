@@ -7,18 +7,28 @@ from __future__ import annotations
 import datetime
 import json
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 import httpx2
 import pytest
+from sqlalchemy import select
 
 from ringkeeper import destructive, netpolicy, remote, sensitive
-from ringkeeper.adapters import ADAPTERS, http_api, mailbox, resend, smtp, storage
+from ringkeeper.adapters import ADAPTERS, http_api, mail, mailbox, resend, smtp, storage
 from ringkeeper.adapters.base import Hold, Target, ToolError, ToolKind
 from ringkeeper.calls import Caller, ToolCall
 from ringkeeper.db import session_scope
 from ringkeeper.errors import RuleViolationError
-from ringkeeper.models import AuditEvent, AuditOutcome, DecisionStatus, Env, InstanceType, Trust
+from ringkeeper.models import (
+    AuditEvent,
+    AuditOutcome,
+    Decision,
+    DecisionStatus,
+    Env,
+    Instance,
+    InstanceType,
+    Trust,
+)
 from ringkeeper.services import decisions, inbox, trusts
 from ringkeeper.services.calls import RefusalError, approve, run_call
 from ringkeeper.services.secrets_in import check_connection_secret
@@ -149,7 +159,7 @@ def test_every_new_write_waits_or_is_a_test_send_or_a_draft() -> None:
             if spec.name == "send_test_email":
                 assert spec.hold is Hold.NEVER
                 continue
-            if spec.name == "create_draft":  # reaches nobody: held only if the connection says
+            if spec.name in ("create_draft", "draft_reply"):  # reaches nobody: held if asked
                 assert spec.hold is Hold.DRAFT
                 continue
             assert spec.hold is Hold.ALWAYS, spec.name
@@ -350,13 +360,70 @@ def test_a_preset_fills_in_the_servers() -> None:
 
 def test_a_custom_mailbox_needs_its_servers() -> None:
     fields = {"preset": "custom", "address": "a@b.example", "password": "p w"}
-    with pytest.raises(ToolError, match="IMAP and SMTP servers"):
+    with pytest.raises(ToolError, match="needs its IMAP server"):
         mailbox.settings(json.dumps(fields))
-    fields |= {"imap_host": "imap.b.example", "smtp_host": "smtp.b.example", "smtp_port": "587",
-               "smtp_security": "starttls"}  # fmt: skip
+    # Without a sending server it reads and saves drafts only.
+    fields |= {"imap_host": "imap.b.example"}
+    assert mailbox.settings(json.dumps(fields))["smtp"] is None
+    fields |= {"smtp_host": "smtp.b.example", "smtp_port": "587", "smtp_security": "starttls"}
     found = mailbox.settings(json.dumps(fields))
     assert found["smtp"]["port"] == 587
     assert found["password"] == "p w"
+
+
+def test_private_email_fills_in_its_servers() -> None:
+    secret = {"preset": "privateemail", "address": "me@acme.example", "password": "pw"}
+    fields = mailbox.settings(json.dumps(secret))
+    assert fields["imap_host"] == "mail.privateemail.com"
+    assert (fields["smtp"]["host"], fields["smtp"]["port"]) == ("mail.privateemail.com", 465)
+    assert "Connect third-party apps" in mailbox.PRESETS["privateemail"].help
+
+
+def drafts_only(secret: str = MAILBOX_SECRET) -> Target:
+    return Target(
+        "acme-mail", Env.DEV, None, Secret("file://acme/x", secret), {mailbox.DRAFTS_ONLY: True}
+    )
+
+
+async def test_a_drafts_only_mailbox_never_sends(server: tuple[FakeServer, FakeSmtp]) -> None:
+    _imap, sender = server
+    assert not mailbox.offers({mailbox.DRAFTS_ONLY: True}, "send_email")
+    assert not mailbox.offers({mailbox.DRAFTS_ONLY: True}, "send_test_email")
+    assert mailbox.offers({mailbox.DRAFTS_ONLY: True}, "create_draft")
+    assert mailbox.offers({}, "send_email")
+    with pytest.raises(ToolError, match="set to Drafts only, so nothing was sent"):
+        await mailbox.send_email.handler(drafts_only(), to=["a@b.example"], subject="s", body="b")
+    with pytest.raises(ToolError, match="set to Drafts only"):
+        await mailbox.send_test_email.handler(drafts_only(), subject="s", body="b")
+    assert sender.sent == []
+    said = await mailbox.probe(drafts_only())
+    assert "It's set to Drafts only, so it never sends" in said
+    # A mailbox with no sending server can't send either, and says so.
+    no_smtp = json.dumps(
+        {"preset": "custom", "address": "me@acme.example", "password": "abcdefghijklmnop",
+         "imap_host": "imap.acme.example"}
+    )  # fmt: skip
+    with pytest.raises(ToolError, match="has no sending server, so nothing was sent"):
+        await mailbox.send_email.handler(target(no_smtp), to=["a@b.example"], subject="s", body="b")
+    assert "reads and saves drafts only" in await mailbox.probe(target(no_smtp))
+
+
+async def test_a_drafts_only_connection_refuses_sending_before_holding_it(
+    linked: None, server: tuple[FakeServer, FakeSmtp]
+) -> None:
+    with session_scope() as session:
+        found = session.scalars(select(Instance).where(Instance.name == "acme-mail")).one()
+        found.config = {**(found.config or {}), mailbox.DRAFTS_ONLY: True}
+    with pytest.raises(RefusalError, match="acme-mail is set to Drafts only, so nothing was sent"):
+        await run_call(
+            call(InstanceType.MAILBOX, "send_email", "acme-mail", to=["a@b.example"],
+                 subject="s", body="b"),
+            get_vault(),
+        )  # fmt: skip
+    with session_scope() as session:
+        assert session.scalars(select(Decision)).all() == []  # nothing waits for approval
+        [event] = session.scalars(select(AuditEvent)).all()
+        assert event.outcome is AuditOutcome.REFUSED
 
 
 async def test_a_refused_outlook_login_explains_microsofts_change(
@@ -584,3 +651,136 @@ async def test_vercel_blob(http: FakeHttp) -> None:
 def test_a_bad_secret_is_stopped_at_the_form(kind: InstanceType, bad: str, says: str) -> None:
     with pytest.raises(RuleViolationError, match=says):
         check_connection_secret(kind, bad)
+
+
+# --- Replies and drafts (as Ringkeeper Connect's Email (IMAP) does them) ---
+
+
+REPLY_TO_ME = (
+    b"From: Anna Lee <anna@acme.example>\r\nReply-To: Desk <desk@acme.example>\r\n"
+    b"To: Me <me@acme.example>, Bob <bob@acme.example>\r\nCc: carl@acme.example\r\n"
+    b"Subject: Permit\r\nDate: Mon, 07 Dec 2026 09:30:00 -0500\r\n"
+    b"Message-ID: <p2@acme.example>\r\nReferences: <p0@acme.example> <p1@acme.example>\r\n"
+    b"In-Reply-To: <p1@acme.example>\r\n"
+    b"Content-Type: text/plain; charset=utf-8\r\n\r\nThe permit is attached.\r\n> earlier\r\n"
+)
+
+
+@dataclass
+class DraftServer(FakeServer):
+    """A mailbox whose messages have flags, and that can delete one."""
+
+    flags: dict[int, str] = field(default_factory=lambda: {7: r"\Seen", 8: r"\Draft \Seen"})
+    deleted: list[str] = field(default_factory=list[str])
+
+    def uid(self, command: str, *args: Any) -> tuple[str, list[Any]]:
+        if command == "STORE":
+            self.deleted.append(args[0])
+            return "OK", [b""]
+        if command in ("EXPUNGE",):
+            return "OK", [b""]
+        status, parts = super().uid(command, *args)
+        if command == "FETCH" and parts and isinstance(parts[0], tuple):
+            uid = int(args[0])
+            envelope, raw = cast(tuple[bytes, bytes], parts[0])
+            flagged = envelope.replace(b"(UID", f"(FLAGS ({self.flags.get(uid, '')}) UID".encode())
+            return status, [(flagged, raw), b")"]
+        return status, parts
+
+    def expunge(self) -> tuple[str, list[bytes]]:
+        return "OK", [b""]
+
+
+@pytest.fixture
+def drafts(monkeypatch: pytest.MonkeyPatch) -> DraftServer:
+    imap = DraftServer(messages={7: REPLY_TO_ME, 8: MESSAGE_8})
+
+    def any_imap(_host: str, _port: int) -> DraftServer:
+        return imap
+
+    monkeypatch.setattr(mailbox, "imap_factory", any_imap)
+    monkeypatch.setattr(netpolicy, "check_host", lambda _host: None)  # type: ignore[misc]
+    return imap
+
+
+MESSAGE_8 = (
+    b"Subject: Old draft\r\nTo: x@acme.example\r\nMessage-ID: <d8@acme.example>\r\n\r\nx\r\n"
+)
+NAMED = json.dumps({"preset": "zoho", "address": "me@acme.example", "password": "abcdefghijklmnop",
+                    "name": "Alex Smith"})  # fmt: skip
+
+
+async def test_a_reply_draft_is_filled_in_and_threaded(drafts: DraftServer) -> None:
+    said = await mailbox.draft_reply.handler(target(NAMED), uid=7, body="Thanks, got it.")
+    assert said["to"] == ["Desk <desk@acme.example>"]
+    assert said["subject"] == "Re: Permit"
+    [(folder, flags, raw)] = drafts.appended
+    assert (folder, flags) == ('"[Gmail]/Brouillons"', r"(\Draft \Seen)")
+    sent = raw.decode()
+    assert "From: Alex Smith <me@acme.example>" in sent
+    assert "In-Reply-To: <p2@acme.example>" in sent
+    assert "References: <p0@acme.example> <p1@acme.example> <p2@acme.example>" in sent
+    assert "Thanks, got it.\n\nOn Mon, 07 Dec 2026" in sent.replace("\r\n", "\n")
+    assert "Anna Lee wrote:\n> The permit is attached.\n>> earlier" in sent.replace("\r\n", "\n")
+    # Reply-all: everyone else, never this mailbox, no repeats; extra Cc added once.
+    drafts.appended.clear()
+    every = await mailbox.draft_reply.handler(
+        target(NAMED),
+        uid=7,
+        body="All",
+        reply_all=True,
+        cc=["carl@acme.example", "dan@acme.example"],
+    )
+    assert every["to"] == ["Desk <desk@acme.example>", "Bob <bob@acme.example>"]
+    assert every["cc"] == ["carl@acme.example", "dan@acme.example"]
+    assert "me@acme.example" not in str(every["to"] + every["cc"])
+
+
+def test_re_is_added_once() -> None:
+    for subject in ("Re: Hello", "RE: Hello", "Aw: Hallo", "Re[2]: Hello", "Отв: Привет"):
+        assert mail.reply_subject(subject) == subject
+    assert mail.reply_subject("Fwd: Hello") == "Re: Fwd: Hello"
+    chain = mail.reply_references([f"<m{i}@x>" for i in range(30)], [], "<new@x>")
+    assert (len(chain), chain[0], chain[-1]) == (20, "<m0@x>", "<new@x>")
+
+
+async def test_drafts_are_listed_and_only_a_draft_is_deleted(drafts: DraftServer) -> None:
+    listed = await mailbox.list_drafts.handler(target(NAMED))
+    assert [d["uid"] for d in listed["drafts"]] == [8, 7]
+    assert listed["drafts"][1]["not_marked_draft"] is True
+    with pytest.raises(ToolError, match="isn't marked as a draft, so it wasn't deleted"):
+        await mailbox.delete_draft.handler(target(NAMED), uid=7)
+    assert drafts.deleted == []
+    assert await mailbox.delete_draft.handler(target(NAMED), uid=8) == {
+        "deleted": 8, "in": "[Gmail]/Brouillons"
+    }  # fmt: skip
+    assert drafts.deleted == ["8"]
+    assert mailbox.delete_draft.typed is not None  # the name typed, as every delete here
+
+
+async def test_a_named_drafts_folder_and_starttls(
+    drafts: DraftServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[tuple[str, int]] = []
+
+    def plain_then_tls(host: str, port: int) -> DraftServer:
+        opened.append((host, port))
+        return drafts
+
+    monkeypatch.setattr(mailbox, "imap_starttls_factory", plain_then_tls)
+    secret = json.dumps({
+        "preset": "custom", "address": "me@acme.example", "password": "abcdefghijklmnop",
+        "imap_host": "mail.acme.example", "imap_security": "starttls", "drafts_folder": "inbox",
+    })  # fmt: skip
+    assert mailbox.settings(secret)["imap_port"] == 143
+    said = await mailbox.create_draft.handler(
+        target(secret), to=["a@b.example"], subject="s", body="b", bcc=["c@d.example"]
+    )
+    assert said["folder"] == '"INBOX"'
+    assert opened == [("mail.acme.example", 143)]
+    assert b"Bcc: c@d.example" in drafts.appended[0][2]
+    bad = json.loads(secret) | {"drafts_folder": "Nope"}
+    with pytest.raises(ToolError, match="no folder called Nope"):
+        await mailbox.create_draft.handler(
+            target(json.dumps(bad)), to=["a@b.example"], subject="s", body="b"
+        )

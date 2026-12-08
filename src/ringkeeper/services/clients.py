@@ -155,6 +155,32 @@ def set_own(session: Session, text: str, own: bool) -> Client:
     return client
 
 
+def set_use_without_switching(session: Session, text: str, allowed: bool) -> Client:
+    """Whether an AI app with a pass for every client may name this client in a call while
+    another is chosen (services.passes.for_call). Off: it must switch to it first."""
+    client = get(session, text)
+    client.use_without_switching = allowed
+    session.flush()
+    return client
+
+
+def set_look_only(session: Session, text: str, on: bool) -> Client:
+    """Look only: nothing is changed for this client (services.calls refuses every write)."""
+    client = get(session, text)
+    client.look_only = on
+    session.flush()
+    return client
+
+
+def look_only(session: Session, project: str | None) -> str | None:
+    """The client's name, if the project's client is set to Look only."""
+    if not project:
+        return None
+    owner = session.scalar(select(Project.owner).where(Project.name == project))
+    client = session.get(Client, key(owner)) if owner else None
+    return client.name if client is not None and client.look_only else None
+
+
 def rename(session: Session, text: str, name: str) -> Client:
     """Change the name shown; the slug (URLs, IDs) stays."""
     client = get(session, text)

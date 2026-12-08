@@ -90,7 +90,9 @@ def _mine(session: Session, caller: Caller, task_id: str) -> Task:
     except (NotFoundError, RingkeeperError):
         raise RingkeeperError(NOT_YOURS) from None
     asked = session.get(Message, task.message_id) if task.message_id else None
-    if asked is None or asked.author != caller.session_id or task.project != caller.project:
+    # A pass for every client may have started it for any client (a call can name its own).
+    theirs = caller.every_client or task.project == caller.project
+    if asked is None or asked.author != caller.session_id or not theirs:
         raise RingkeeperError(NOT_YOURS)
     return task
 

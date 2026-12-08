@@ -173,6 +173,17 @@ Where = Annotated[
 ]
 
 
+ClientArg = Annotated[
+    str | None,
+    Field(
+        description="Only with a connection for every client: the client (its name) or project "
+        "this call is for. It runs for that one, and the client chosen with "
+        "ringkeeper_use_client stays as it is. Leave it out to use the chosen one.",
+        max_length=200,
+    ),
+]
+
+
 def current_caller() -> Caller:
     state: dict[str, Any] = get_http_request().scope.get("state", {})
     caller = state.get(CALLER_KEY)
@@ -210,6 +221,13 @@ def make_tool(service: InstanceType, spec: ToolSpec, vault: Vault) -> Callable[.
             "instance", inspect.Parameter.KEYWORD_ONLY, default=None, annotation=InstanceArg
         )
     )
+    named = "client" not in hints  # a tool's own `client` argument stays its own
+    if named:
+        params.append(
+            inspect.Parameter(
+                "client", inspect.Parameter.KEYWORD_ONLY, default=None, annotation=ClientArg
+            )
+        )
     shaped = spec.rows is not None and "fields" not in hints
     if shaped:  # a list tool: only the fields asked for (services.rows)
         params.append(
@@ -220,8 +238,9 @@ def make_tool(service: InstanceType, spec: ToolSpec, vault: Vault) -> Callable[.
 
     async def tool(**kwargs: Any) -> dict[str, Any] | ToolResult:
         instance = kwargs.pop("instance", None)
+        client = (kwargs.pop("client", None) or None) if named else None
         fields = tuple(kwargs.pop("fields", None) or ()) if shaped else ()
-        call = ToolCall(current_caller(), service, spec.name, instance, kwargs, fields)
+        call = ToolCall(current_caller(), service, spec.name, instance, kwargs, fields, client)
         try:
             return _answer(await run_call(call, vault))
         except RingkeeperError as error:
@@ -250,11 +269,13 @@ def build_server(adapter: Adapter, vault: Vault) -> FastMCP:
     server.add_middleware(CheckedArguments(adapter.tools))
     server.add_middleware(ListedTools(adapter, current_caller))
 
-    async def list_instances() -> dict[str, Any]:
+    async def list_instances(client: ClientArg = None) -> dict[str, Any]:
         """List the instances your project can use, on every service: name, type, env,
         whether it's the default for its type, and the tools allowed on it."""
         try:
-            instances = await anyio.to_thread.run_sync(bound_instances, current_caller())
+            instances = await anyio.to_thread.run_sync(
+                bound_instances, current_caller(), client or None
+            )
         except RingkeeperError as error:
             raise McpToolError(scrub(str(error))) from None
         return {"instances": instances}

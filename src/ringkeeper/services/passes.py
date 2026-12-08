@@ -12,6 +12,12 @@ A pass for every client has no project of its own. The AI app chooses one projec
 (the bridge's ringkeeper_use_client), and each call names it in a header: the call is then
 checked exactly as that project's pass's would be. With none named, it reaches nothing but the
 list of projects to choose from.
+
+The choice is the app's, so it's the same in every chat of that app. A call can also name its
+own client or project (its `client` argument, for_call): it then runs for that project, with that
+project's links and holds, and the app's choice stays as it was. So a scheduled task can work on
+one client while a chat works on another. A client can ask to be switched to first instead
+(Client.use_without_switching).
 """
 
 import hashlib
@@ -34,7 +40,8 @@ from ringkeeper import __version__
 from ringkeeper.calls import Caller
 from ringkeeper.config import Settings
 from ringkeeper.errors import AlreadyExistsError, NotFoundError, RuleViolationError
-from ringkeeper.models import Pass
+from ringkeeper.models import Client, Pass, Project
+from ringkeeper.services import clients as client_names
 from ringkeeper.services.projects import find_project, get_project
 from ringkeeper.vault import Vault
 
@@ -44,7 +51,8 @@ REF = "file://ringkeeper/passes/{name}"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 PROJECT_HEADER = "x-ringkeeper-project"  # the project a call from a pass for every client is for
 CHOOSE_FIRST = (
-    "This connection is for every client: choose one first with ringkeeper_use_client "
+    "This connection is for every client: say which one this call is for with client=... "
+    "(its name, or a project's name), or choose one for every call with ringkeeper_use_client "
     "(ringkeeper_list_clients lists them)."
 )
 
@@ -228,8 +236,101 @@ def verify(session: Session, token: str, chosen: str | None = None) -> Caller:
     else:
         project = None
     row.last_used_at = datetime.now(UTC)
-    return Caller(project, session_id(row), session_id(row))
+    return Caller(project, session_id(row), session_id(row), every_client=row.project is None)
 
 
 def for_every_client(row: Pass) -> bool:
     return row.project_id is None
+
+
+def named_project(session: Session, wanted: str) -> str:
+    """The project a call's `client` names: a project's name or title, or a client's name (or
+    id) with one project or a default project. Raises RingkeeperError saying what to use."""
+    from ringkeeper.services.calls import RefusalError  # noqa: PLC0415 (calls reaches passes)
+
+    said = " ".join(wanted.split()).casefold()
+    rows = [tuple(r) for r in session.execute(select(Project.name, Project.title, Project.owner))]
+    for name, title, _owner in rows:
+        if said in {name.casefold(), (title or "").casefold()}:
+            return name
+    client = client_names.find(session, wanted)
+    if client is not None:
+        theirs = sorted(name for name, _t, owner in rows if client_names.key(owner) == client.slug)
+        chosen = client_names.default_project(session, client.slug)
+        if chosen:
+            return chosen
+        if theirs:
+            listed = ", ".join(theirs)
+            raise RefusalError(
+                f"{client.name} has several projects ({listed}) and no default project. Name "
+                "the project in client=..., so nothing was run.",
+                f"call named client {client.slug}, which has several projects",
+            )
+        raise RefusalError(
+            f"{client.name} has no project yet, so nothing was run.",
+            f"call named client {client.slug}, which has no project",
+        )
+    raise RefusalError(
+        f"There's no client or project called {wanted!r} in Ringkeeper, so nothing was run. "
+        "ringkeeper_list_clients lists them.",
+        f"call named an unknown client or project {wanted!r}",
+    )
+
+
+def for_call(session: Session, caller: Caller, wanted: str) -> Caller:
+    """The caller for one call that names its client or project. A pass for every client runs
+    it for that project, leaving the app's choice as it is, unless the client asks to be
+    switched to first. Anything else may only name its own project. Raises RefusalError."""
+    from ringkeeper.services.calls import RefusalError  # noqa: PLC0415 (calls reaches passes)
+
+    project = named_project(session, wanted)
+    if project == caller.project:
+        return caller
+    owner = session.scalar(select(Project.owner).where(Project.name == project)) or ""
+    client = session.get(Client, client_names.key(owner))
+    whose = client.name if client is not None else owner
+    if not caller.every_client:
+        mine = caller.project or "none"
+        raise RefusalError(
+            f"This connection is only for the project {mine}, so it can't run for {whose} "
+            f"({project}). Nothing was run.",
+            f"call named project {project}; this caller is for {mine} only",
+        )
+    chosen_owner = (
+        session.scalar(select(Project.owner).where(Project.name == caller.project))
+        if caller.project
+        else None
+    )
+    same_client = chosen_owner is not None and client_names.key(chosen_owner) == client_names.key(
+        owner
+    )
+    if client is not None and not client.use_without_switching and not same_client:
+        now = (
+            f"the chosen client is {client_names.display(session, chosen_owner)}"
+            if chosen_owner
+            else "no client is chosen"
+        )
+        raise RefusalError(
+            f"{whose} is set so AI apps must switch to it before using it, and {now}. Nothing "
+            f"was run. Ask the user before calling ringkeeper_use_client with {whose}: that "
+            "switches every chat in this app.",
+            f"call named {project}; {client.slug} must be switched to first",
+        )
+    return Caller(
+        project, caller.session_id, caller.token_id, every_client=True, named=True,
+        chosen=caller.project,
+    )  # fmt: skip
+
+
+def ran_for(session: Session, caller: Caller) -> str | None:
+    """What a result says when its call named a project other than the one chosen in the app."""
+    if not caller.named or caller.chosen == caller.project or caller.project is None:
+        return None
+    owners = {caller.project: "", **({caller.chosen: ""} if caller.chosen else {})}
+    for name in owners:
+        owner = session.scalar(select(Project.owner).where(Project.name == name))
+        owners[name] = client_names.display(session, owner) if owner else name
+    ran = f"Ran for {owners[caller.project]} ({caller.project})"
+    if caller.chosen is None:
+        return f"{ran}; no client is chosen in this app."
+    return f"{ran}; the chosen client is {owners[caller.chosen]} ({caller.chosen})."

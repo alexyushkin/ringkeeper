@@ -6,7 +6,7 @@ import { useConnectionTitles } from "@/components/connection-form";
 import { Alert, Badge, Card, Code, Details, Empty, Field, Loading, PageHeader, Select } from "@/components/ui";
 import { usePaged } from "@/lib/client/api";
 import { ListTotal, LoadMore } from "@/components/tidy";
-import { place, useScope } from "@/lib/client/scope";
+import { place, projectName, useScope } from "@/lib/client/scope";
 
 interface Row {
   id: number;
@@ -19,6 +19,8 @@ interface Row {
   reason: string | null;
   args: Record<string, unknown> | null;
   result: string | null;
+  /** The call named its project while the app had this one chosen ("" when none was). */
+  chosen_project?: string | null;
 }
 
 const OUTCOMES: [string, string][] = [
@@ -78,6 +80,11 @@ export default function ActivityPage() {
                 <span className="ml-auto text-xs text-muted">{new Date(row.at).toLocaleString()}</span>
               </div>
               {row.reason ? <p className="text-sm">{row.reason}</p> : null}
+              {row.chosen_project != null ? (
+                <p className="text-xs text-muted">
+                  The AI named {projectName(row.project)} in this call{row.chosen_project ? `, while ${projectName(row.chosen_project)} was chosen in the app` : ", with no client chosen in the app"}.
+                </p>
+              ) : null}
               <Details>
                 <p className="mb-1 text-xs text-muted">Exactly what was sent ({row.tool?.replace(/_/g, " ")})</p>
                 {row.args ? <Code>{JSON.stringify(row.args, null, 2)}</Code> : null}

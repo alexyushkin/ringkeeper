@@ -58,7 +58,9 @@ from ringkeeper.config import get_settings
 from ringkeeper.models import InstanceType
 from ringkeeper.sql_text import reads_only, sql_of
 
-TIMEOUT_SECONDS = 120  # npx may download the server the first time
+# A program's first start can download it (npx, uvx): Twilio, ElevenLabs and Namecheap have taken
+# close to 2 minutes. Ringkeeper Connect gives them 5 minutes too.
+TIMEOUT_SECONDS = 300
 # What a local server may see of the gateway's environment: enough for npx, uvx
 # and Windows itself to work; never a credential or Ringkeeper's own settings.
 PASSED_ENV = (

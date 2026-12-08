@@ -14,6 +14,7 @@ from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError as McpToolError
 from mcp_types import ToolAnnotations
 from pydantic import Field
+from sqlalchemy import select
 
 from ringkeeper import __version__
 from ringkeeper.calls import Caller
@@ -21,7 +22,7 @@ from ringkeeper.config import get_settings
 from ringkeeper.db import session_scope
 from ringkeeper.errors import RingkeeperError
 from ringkeeper.gateway.arguments import CheckedArguments
-from ringkeeper.models import DecisionStatus
+from ringkeeper.models import Client, DecisionStatus
 from ringkeeper.scrub import scrub
 from ringkeeper.services import (
     admin_audit,
@@ -62,7 +63,9 @@ def approval(caller: Caller, decision_id: str) -> dict[str, Any]:
             decision = decisions.get_decision(session, decision_id)
         except RingkeeperError:
             raise RingkeeperError(NOT_YOURS) from None
-        if decision.session_id != caller.session_id or decision.project != caller.project:
+        # A pass for every client may have made it for any client (a call can name its own).
+        theirs = caller.every_client or decision.project == caller.project
+        if decision.session_id != caller.session_id or not theirs:
             raise RingkeeperError(NOT_YOURS)
         found: dict[str, Any] = {
             "status": decision.status.value,
@@ -98,10 +101,20 @@ def whose(caller: Caller, switched: bool = False) -> dict[str, Any]:
 
         if caller.project is None:
             shown = titles.mapping(session)
+            switch_first = {
+                c.slug for c in session.scalars(select(Client)) if not c.use_without_switching
+            }
+
+            def first(owner: str) -> bool:  # AI apps must switch to this client first
+                return clients.key(owner) in switch_first
+
             listed = [
-                {**client(name), "project": name, "project_title": shown.get(name) or name}
+                {
+                    **client(name), "project": name, "project_title": shown.get(name) or name,
+                    **({"switch_to_it_first": True} if first(owners[name]) else {}),
+                }
                 for name in owners
-            ]
+            ]  # fmt: skip
             listed.sort(key=lambda row: (str(row["client"]).casefold(), str(row["project"])))
             return {"every_client": True, "projects": listed, "rule": RULE}
         theirs = client(caller.project)
@@ -125,6 +138,20 @@ def chosen(caller: Caller) -> Caller:
     if caller.project is None:
         raise RingkeeperError(passes.CHOOSE_FIRST)
     return caller
+
+
+def mine(caller: Caller) -> Caller:
+    """The caller for looking up what this pass did: a pass for every client needs no project
+    chosen, since what it asked for may be any client's."""
+    return caller if caller.every_client else chosen(caller)
+
+
+def for_call(caller: Caller, client: str | None) -> Caller:
+    """The caller for a call that may name its client or project (services.passes.for_call)."""
+    if not client:
+        return chosen(caller)
+    with session_scope() as session:
+        return chosen(passes.for_call(session, caller, client))
 
 
 def asked(caller: Caller, request: str) -> tuple[str, float]:
@@ -161,10 +188,11 @@ def build_pass_server(current_caller: Callable[[], Caller]) -> FastMCP:
         name="ringkeeper",
         version=__version__,
         instructions=(
-            "You're using one Ringkeeper project's connections through a pass; about says "
+            "You're using Ringkeeper projects' connections through a pass; about says "
             f"whose. {RULE} Changes to production are held for the user's approval in "
             "Ringkeeper; check_approval says what became of one. ask hands Ringkeeper a whole "
-            "request to do as a task in this project; task_status follows it."
+            "request to do as a task in the project (with a pass for every client, name it in "
+            "client); task_status follows it."
         ),
         mask_error_details=True,
     )
@@ -191,7 +219,7 @@ def build_pass_server(current_caller: Callable[[], Caller]) -> FastMCP:
         """What became of a call that was held for the user's approval: still waiting,
         approved and run (with its result), failed, denied, or expired."""
         try:
-            return await anyio.to_thread.run_sync(approval, chosen(current_caller()), decision_id)
+            return await anyio.to_thread.run_sync(approval, mine(current_caller()), decision_id)
         except RingkeeperError as error:
             raise McpToolError(scrub(str(error))) from None
 
@@ -205,13 +233,22 @@ def build_pass_server(current_caller: Callable[[], Caller]) -> FastMCP:
             ),
         ],
         ctx: Context,
+        client: Annotated[
+            str | None,
+            Field(
+                description="Only with a connection for every client: the client or project "
+                "the task is for. Left out: the one chosen with ringkeeper_use_client.",
+                max_length=200,
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Hand Ringkeeper a request to do as a task in this project, with its usual approvals,
         limits and audit log. Waits up to 50 seconds: returns the result if it's done, the
         approval link if it waits on the user, or the task_id to check later with task_status.
         The user sees the request and the task in Ringkeeper."""
         try:
-            return await ask_and_wait(chosen(current_caller()), request, ctx)
+            caller = await anyio.to_thread.run_sync(for_call, current_caller(), client)
+            return await ask_and_wait(caller, request, ctx)
         except RingkeeperError as error:
             raise McpToolError(scrub(str(error))) from None
 
@@ -223,7 +260,7 @@ def build_pass_server(current_caller: Callable[[], Caller]) -> FastMCP:
         """Where a task started with ask stands: running, waiting for the user's approval (with
         the link), asking the user something, done (with its result), or failed."""
         try:
-            return await anyio.to_thread.run_sync(task_status, chosen(current_caller()), task_id)
+            return await anyio.to_thread.run_sync(task_status, mine(current_caller()), task_id)
         except RingkeeperError as error:
             raise McpToolError(scrub(str(error))) from None
 

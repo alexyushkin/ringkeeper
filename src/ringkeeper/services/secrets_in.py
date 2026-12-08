@@ -154,7 +154,8 @@ def _check_addresses(kind: InstanceType, parts: object) -> None:
         netpolicy.check_host(str(fields["host"]))
     elif kind is InstanceType.MAILBOX:
         netpolicy.check_host(str(fields["imap_host"]))
-        netpolicy.check_host(str(fields["smtp"]["host"]))
+        if fields["smtp"] is not None:  # a mailbox without one reads and saves drafts only
+            netpolicy.check_host(str(fields["smtp"]["host"]))
     elif kind is InstanceType.S3 and fields.get("endpoint"):
         netpolicy.check_url(str(fields["endpoint"]))
     elif kind is InstanceType.ORACLE:

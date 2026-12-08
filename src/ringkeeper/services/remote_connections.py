@@ -22,6 +22,7 @@ server that holds no client's data) to you, for any client's projects; with
 
 import base64
 import json
+import re
 from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlsplit
@@ -90,6 +91,8 @@ def resolve(new: NewConnection) -> NewConnection:
     """The connection with its address checked, and a known service recognized by it."""
     if new.remote:
         known = service(new.remote)
+        if known.local and known.local_fields:  # a program here, with the keys from the form
+            return replace(new, url=None)
         if known.local:
             raise RuleViolationError(f"{known.name} connects from your login on this computer.")
         if not known.url_label:
@@ -152,6 +155,8 @@ def token_secret(new: NewConnection, token: str) -> str:
         found = service(new.remote)
         if found.paste is None:
             raise RuleViolationError(f"{found.name} connects by signing in only.")
+        if found.auth_header:  # its own header, the key as it is
+            return json.dumps({"url": new.url, "headers": {found.auth_header: token}})
         scheme = found.auth_scheme
         if found.basic:
             if ":" not in token:
@@ -176,6 +181,26 @@ def local_secret(key: str, env: dict[str, str]) -> str:
     found = service(key)
     command, *args = found.local
     return json.dumps({"command": command, "args": args, "env": {**found.local_env, **env}})
+
+
+def fields_secret(new: NewConnection, values: dict[str, str]) -> str:
+    """A program on this computer that takes its keys from a form (Namecheap): each one checked."""
+    found = service(str(new.remote or ""))
+    if not found.local_fields:
+        raise RuleViolationError(f"{found.name} doesn't take settings this way.")
+    env: dict[str, str] = {}
+    for f in found.local_fields:
+        value = (values.get(f.env) or "").strip()
+        if not value:
+            raise RuleViolationError(f"Fill in {f.label.lower()}.")
+        if f.pattern and not re.fullmatch(f.pattern, value):
+            raise RuleViolationError(f.pattern_hint or f"{f.label} doesn't look right.")
+        env[f.env] = value
+    from ringkeeper.services.claude_desktop import missing_command  # noqa: PLC0415 (it reaches us)
+
+    if missing := missing_command(found.local[0]):
+        raise RuleViolationError(f"{found.name} {missing}.")
+    return local_secret(found.key, env)
 
 
 def open_secret(new: NewConnection) -> str:
@@ -257,6 +282,12 @@ def catalog_shelf() -> list[dict[str, Any]]:
             "url_hint": r.url_hint, "local": bool(r.local), "needs": r.needs,
             "provider": r.provider, "provider_steps": r.provider_steps,
             "provider_scopes": list(r.provider_scopes), "beta": r.beta,
+            "local_fields": [
+                {"env": f.env, "label": f.label, "secret": f.secret, "hint": f.hint, "url": f.url,
+                 "pattern": f.pattern, "pattern_hint": f.pattern_hint,
+                 "placeholder": f.placeholder}
+                for f in r.local_fields
+            ],
         }
         for r in remote.CATALOG
         if r.shelf

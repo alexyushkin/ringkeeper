@@ -140,6 +140,12 @@ export function ClientView({ name }: { name: string }) {
           <Section id="own-client" title="Your own work" summary={client?.own ? "this is you" : "no"} defaultOpen={false}>
             <OwnClient slug={name} name={display} own={Boolean(client?.own)} onSaved={scope.reloadClients} />
           </Section>
+          <Section id="look-only" title="Look only" summary={client?.look_only ? "on: nothing is changed" : "off"} defaultOpen={false}>
+            <LookOnly slug={name} name={display} on={Boolean(client?.look_only)} onSaved={scope.reloadClients} />
+          </Section>
+          <Section id="ai-apps" title="AI apps" summary={client?.use_without_switching === false ? "switch to it first" : "use without switching"} defaultOpen={false}>
+            <UseWithoutSwitching slug={name} name={display} allowed={client?.use_without_switching !== false} onSaved={scope.reloadClients} />
+          </Section>
           <Section id="monthly-cap" title="Monthly cap" summary={client?.cap_usd ? money(client.cap_usd) : "none"} defaultOpen={false}>
             <MonthlyCap slug={name} name={display} cap={client?.cap_usd ?? null} onSaved={scope.reloadClients} />
           </Section>
@@ -186,6 +192,57 @@ export function OwnClient({ slug, name, own, onSaved }: { slug: string; name: st
         checked={own}
         onChange={(on) => void save(on)}
         hint="Work that needs no client's connection, like a web lookup, writing or a summary, runs in this client's default project when nothing is chosen at the top. Only one client can be you."
+      />
+      {error ? <Alert>{error}</Alert> : null}
+    </div>
+  );
+}
+
+/** Look only: nothing is changed for this client, by a task or an AI app; reading still works. */
+export function LookOnly({ slug, name, on, onSaved }: { slug: string; name: string; on: boolean; onSaved: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  async function save(next: boolean) {
+    setError(null);
+    try {
+      await api(`clients/${slug}/look-only`, { method: "PUT", json: { on: next } });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+  return (
+    <div className="space-y-2">
+      <Toggle
+        label={`Look only: nothing is changed for ${name}`}
+        checked={on}
+        onChange={(next) => void save(next)}
+        hint={`Tasks and AI apps can read ${name}'s connections, but every change is refused and listed in Activity, even one you'd approve. Turn it off to let changes through again, with their usual approvals.`}
+      />
+      {error ? <Alert>{error}</Alert> : null}
+    </div>
+  );
+}
+
+/** Whether an AI app with a pass for every client may work on this client in one chat while
+ * another client is chosen (each call names its client), or must switch to it first. */
+export function UseWithoutSwitching({ slug, name, allowed, onSaved }: { slug: string; name: string; allowed: boolean; onSaved: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  async function save(on: boolean) {
+    setError(null);
+    try {
+      await api(`clients/${slug}/use-without-switching`, { method: "PUT", json: { allowed: on } });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+  return (
+    <div className="space-y-2">
+      <Toggle
+        label="AI apps may use this client without switching"
+        checked={allowed}
+        onChange={(on) => void save(on)}
+        hint={`With a pass for every client, an AI app can work on ${name} in one chat or scheduled task while another client is chosen in the app: each request says it's for ${name}, and the rest of the app carries on as it was. Turn this off to make the app switch to ${name} first; it then asks you before switching, since that changes every chat in the app.`}
       />
       {error ? <Alert>{error}</Alert> : null}
     </div>

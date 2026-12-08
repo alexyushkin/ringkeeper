@@ -6,6 +6,8 @@ the agent can't choose where it goes.
 """
 
 import imaplib
+import re
+from datetime import datetime
 from email.message import EmailMessage
 from typing import Annotated, Any, cast
 
@@ -59,6 +61,7 @@ def message(
     bcc: list[str] | None = None,
     html: str | None = None,
     in_reply_to: str | None = None,
+    references: list[str] | None = None,
 ) -> EmailMessage:
     built = EmailMessage()
     built["From"] = sender
@@ -70,11 +73,48 @@ def message(
     built["Subject"] = subject
     if in_reply_to:
         built["In-Reply-To"] = in_reply_to
-        built["References"] = in_reply_to
+    # The conversation so far, so mail apps keep the reply in it.
+    chain = [*(references or []), *([in_reply_to] if in_reply_to else [])]
+    if chain:
+        built["References"] = " ".join(dict.fromkeys(chain))
     built.set_content(body)
     if html:
         built.add_alternative(html, subtype="html")
     return built
+
+
+MESSAGE_ID = re.compile(r"<[^<>\s]+@[^<>\s]+>")
+RE = re.compile(r"^(re|aw|sv|vs|antw|odp|ref|res|rif|ynt|отв|ответ)\s*(\[\d+\]|\(\d+\))?\s*:", re.I)
+
+
+def message_ids(value: str) -> list[str]:
+    """The Message-IDs in a References or In-Reply-To header, in order."""
+    return MESSAGE_ID.findall(value or "")
+
+
+def reply_subject(subject: str) -> str:
+    """A reply's subject: "Re: " added once (not to one that starts with Re:, AW:, Sv:...)."""
+    said = " ".join(subject.split())
+    return said if RE.match(said) else f"Re: {said}"
+
+
+def reply_references(references: list[str], in_reply_to: list[str], message_id: str) -> list[str]:
+    """A reply's References: the earlier one's References (or In-Reply-To), then its own
+    Message-ID. A very long thread keeps its first message and the 19 most recent."""
+    chain = [*(references or in_reply_to), *([message_id] if message_id else [])]
+    unique = [m for m in dict.fromkeys(chain) if MESSAGE_ID.fullmatch(m)]
+    return [unique[0], *unique[-19:]] if len(unique) > 20 else unique
+
+
+def reply_text(body: str, who: str, when: datetime | None, earlier: str) -> str:
+    """The reply: what was written, then the earlier message quoted with ">" under
+    "On <date>, <name> wrote:"."""
+    said = f"On {when:%a, %d %b %Y at %H:%M}, {who} wrote:" if when else f"{who} wrote:"
+    lines = earlier.replace("\r\n", "\n").rstrip().split("\n") if earlier.strip() else []
+    quoted = [
+        f">{line}" if line.startswith(">") else f"> {line}" if line else ">" for line in lines
+    ]
+    return "\n".join([body.rstrip(), "", said, *quoted])
 
 
 def own_test_address(fields: JSON) -> str:

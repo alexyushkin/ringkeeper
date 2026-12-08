@@ -11,6 +11,11 @@ as an MCP connection of that client linked to its projects, and each tool for ev
 a shared tool for all projects. A client's connection starts as Production: its changes wait
 for approval. What can't come over is listed with why: a sign-in made in Connect (sign in again
 here), a server that needs a program this computer doesn't have, an SSE server.
+
+Connect's own Email (IMAP) tool runs a program only Connect has, so it comes over as a Mailbox
+connection instead, set to Drafts only: in Connect it can't send, and it shouldn't start to
+here. A client Connect makes AI apps switch to first ("AI apps may use this client without
+switching" off) is set the same way here (services.passes.for_call).
 """
 
 import base64
@@ -28,6 +33,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ringkeeper.adapters import mailbox
 from ringkeeper.config import Settings
 from ringkeeper.errors import RuleViolationError
 from ringkeeper.models import Env, Instance, InstanceType, Project
@@ -52,6 +58,8 @@ CONTEXT = b"ringkeeper-connect-handover 1"  # HKDF info and the cipher's associa
 SOURCE = "ringkeeper-connect"
 MOST_BYTES = 20_000_000
 JSON = dict[str, Any]
+CONNECT_TOOLS = "ringkeeper-tools"  # Connect's own built-in tools, a program only it has
+OFF = {"off", "no", "false", "0"}
 
 
 class HandoverError(Exception):
@@ -145,7 +153,7 @@ class Item:
     key: str  # <client>:<connection id>, or every:<connection id>
     name: str
     spec: JSON
-    transport: str  # "command" or "url"
+    transport: str  # "command", "url", or "mailbox" (Connect's Email (IMAP))
     problem: str | None
     secrets: int = 0
 
@@ -157,6 +165,10 @@ class ClientPlan:
     projects: list[str]  # where its connections are linked: its own, or one made for it
     new_project: str | None
     items: list[Item] = field(default_factory=list[Item])
+    # Connect's "AI apps may use this client without switching" was off for it.
+    switch_first: bool = False
+    # Connect's "What the AI may do" was "Look only" for it.
+    look_only: bool = False
 
 
 def _values(fields: Any) -> tuple[dict[str, str], int]:
@@ -193,14 +205,44 @@ def item(key: str, raw: Any) -> Item:
         return Item(key, name, spec, "url", problem, secrets)
     command = str(connection.get("command") or "")
     args = [str(a) for a in cast(list[Any], connection.get("args") or [])]
+    if command == CONNECT_TOOLS and args == ["email-imap"]:
+        return _mailbox(key, name, values, secrets)
     spec = {"command": command, "args": args, "env": values}
     problem = claude_desktop.missing_command(command) if command else "has no command to start"
     return Item(key, name, spec, "command", problem, secrets)
 
 
+def _mailbox(key: str, name: str, values: dict[str, str], secrets: int) -> Item:
+    """Connect's Email (IMAP) as a Mailbox connection's secret: its server (SSL, or STARTTLS
+    when Connect has SSL off), address, app password, sender's name and Drafts folder."""
+    host = values.get("IMAP_HOST", "").strip()
+    address = values.get("EMAIL_ADDRESS", "").strip()
+    password = values.get("EMAIL_APP_PASSWORD", "")
+    starttls = values.get("IMAP_SSL", "on").strip().lower() in OFF
+    problem = (
+        "its server, address or app password didn't come with it: add it here as a Mailbox"
+        if not host or not address or not password
+        else None
+    )
+    known = host.lower() == mailbox.PRESETS["privateemail"].imap and not starttls
+    port = values.get("IMAP_PORT") or (mailbox.STARTTLS_PORT if starttls else mailbox.IMAP_PORT)
+    spec: JSON = {
+        "preset": "privateemail" if known else "custom", "address": address,
+        "password": password, "test_address": "", "name": values.get("EMAIL_NAME", "").strip(),
+        "drafts_folder": values.get("DRAFTS_FOLDER", "").strip(),
+    }  # fmt: skip
+    if not known:
+        spec |= {
+            "imap_host": host, "imap_port": int(port),
+            "imap_security": "starttls" if starttls else "ssl",
+        }  # fmt: skip
+    return Item(key, name, spec, "mailbox", problem, secrets)
+
+
 def done(session: Session) -> dict[str, str]:
     """What's been brought in already: its key -> the connection."""
-    rows = session.scalars(select(Instance).where(Instance.type == InstanceType.MCP)).all()
+    kinds = (InstanceType.MCP, InstanceType.MAILBOX)
+    rows = session.scalars(select(Instance).where(Instance.type.in_(kinds))).all()
     return {str(i.config.get("server")): i.name for i in rows if i.config.get("source") == SOURCE}
 
 
@@ -225,7 +267,11 @@ def plan(session: Session, payload: JSON) -> tuple[list[ClientPlan], list[Item]]
             else []
         )
         new_project = None if owned else _free_project(session, name)
-        entry = ClientPlan(name, found is not None, owned or [new_project or ""], new_project)
+        entry = ClientPlan(
+            name, found is not None, owned or [new_project or ""], new_project,
+            switch_first=sent.get("switchFirst") is True,
+            look_only=sent.get("guard") == "look_only",
+        )  # fmt: skip
         for c in cast(list[Any], sent.get("connections") or []):
             conn = cast(JSON, c) if isinstance(c, dict) else {}
             if conn.get("off"):
@@ -270,6 +316,8 @@ def summary(session: Session, payload: JSON) -> JSON:
                 "exists": c.exists,
                 "projects": c.projects,
                 "new_project": c.new_project,
+                "switch_first": c.switch_first,
+                "look_only": c.look_only,
                 "connections": [shown(i) for i in c.items],
             }
             for c in planned
@@ -288,19 +336,17 @@ def _make(
     shared: bool,
 ) -> str:
     name = claude_desktop.free_name(session, it.name)
-    ref = secrets_in.store_connection(
-        session, settings, name, InstanceType.MCP, json.dumps(it.spec)
-    )
-    config: JSON = {
-        "source": SOURCE,
-        "server": it.key,
-        "transport": it.transport,
-        "preview": claude_desktop.mcp.preview(it.spec),
-    }
+    kind = InstanceType.MAILBOX if it.transport == "mailbox" else InstanceType.MCP
+    ref = secrets_in.store_connection(session, settings, name, kind, json.dumps(it.spec))
+    config: JSON = {"source": SOURCE, "server": it.key, "transport": it.transport}
+    if kind is InstanceType.MAILBOX:
+        config[mailbox.DRAFTS_ONLY] = True  # it can't send in Connect: nor here, until you say
+    else:
+        config["preview"] = claude_desktop.mcp.preview(it.spec)
     instances.create_instance(
         session,
         InstanceIn(
-            name=name, title=it.name, type=InstanceType.MCP,
+            name=name, title=it.name, type=kind,
             env=Env.DEV if shared else Env.PROD, secret_ref=ref, owner=owner, config=config,
             shared=shared, all_projects=shared,
         ),
@@ -326,6 +372,10 @@ def bring_in(session: Session, settings: Settings, payload: JSON) -> JSON:
         slug = clients.ensure(session, c.name)
         if not c.exists:
             new_clients.append(c.name)
+        if c.switch_first:  # as in Connect: AI apps switch to it before using it
+            clients.set_use_without_switching(session, slug, False)
+        if c.look_only:  # as in Connect: nothing is changed for it
+            clients.set_look_only(session, slug, True)
         linked = c.projects
         if c.new_project:
             projects.create_project(

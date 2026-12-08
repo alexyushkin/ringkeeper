@@ -205,6 +205,15 @@ def _hubspot(app: App, tokens: JSON, _back: JSON) -> tuple[str, JSON]:
     return str(account), {"hub_id": str(found.get("hub_id") or "")}
 
 
+def _asana(_app: App, tokens: JSON, _back: JSON) -> tuple[str, JSON]:
+    found = cast(JSON, _get(ASANA_ME, str(tokens["access_token"]), "Asana") or {})
+    me = cast(JSON, found.get("data") or {})
+    account = me.get("email") or me.get("name")
+    if not account:
+        raise SignInError("Asana didn't say which account this is. Try again.")
+    return str(account), {}
+
+
 def _salesforce(_app: App, tokens: JSON, _back: JSON) -> tuple[str, JSON]:
     host = urlsplit(str(tokens.get("instance_url") or "")).hostname or ""
     if not host:
@@ -330,6 +339,7 @@ def _threads_renew(token: str) -> JSON:
 
 
 HUBSPOT_OAUTH = "https://api.hubspot.com/oauth/2026-09"
+ASANA_ME = "https://app.asana.com/api/1.0/users/me"
 GRAPH = "https://graph.facebook.com/v27.0"
 THREADS_GRAPH = "https://graph.threads.com"
 META_APPS = "https://developers.facebook.com/apps"
@@ -534,6 +544,24 @@ PROVIDERS: dict[str, Provider] = {
             # Dropped by HubSpot for an account without these products.
             extra={"optional_scope": " ".join(HUBSPOT_OPTIONAL)},
             identify=_hubspot,
+            hosted=True,
+        ),
+        Provider(
+            "asana", "Asana", "https://app.asana.com/0/my-apps",
+            "https://app.asana.com/-/oauth_authorize", "https://app.asana.com/-/oauth_token",
+            steps=(
+                "Open My apps in Asana's developer console, signed in with your own Asana "
+                "account, and click Create new app. Name it after your agency and choose the app "
+                "type MCP app.",
+                "Open OAuth and add {redirect} as a redirect URL.",
+                "Open Manage distribution and choose Any workspace, so your clients' workspaces "
+                "can use it.",
+                "Back on OAuth, copy the Client ID and the Client secret.",
+            ),
+            revoke="https://app.asana.com/-/oauth_revoke",
+            identify=_asana,
+            note="An Enterprise workspace's admin can block apps they don't know: if a client "
+            "sees ask your admin, their admin has to allow yours.",
             hosted=True,
         ),
         Provider(

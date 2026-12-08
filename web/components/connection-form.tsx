@@ -145,6 +145,7 @@ const MAILBOX_NOTES: Record<string, string> = {
   outlook: "For Microsoft 365, use the Microsoft account tile instead: Microsoft has turned password sign-in off for IMAP there, and is doing the same for SMTP.",
   zoho: "Zoho wants an app password if two-factor sign-in is on, and IMAP turned on in Mail settings.",
   yahoo: "Yahoo wants an app password: Account security › Generate app password.",
+  privateemail: "Private Email wants IMAP turned on first: in its webmail, Settings › Connect third-party apps. Then use the mailbox's own password, or an app password if you made one.",
 };
 const isCustom = (parts: Record<string, string>) => parts.preset === "custom";
 const notBlob = (parts: Record<string, string>) => parts.provider !== "vercel_blob";
@@ -233,18 +234,22 @@ export const SERVICES: Record<string, ServiceInfo> = {
     example: "General Informatics inbox",
     get: [],
     steps: "Choose your provider. Most want an app password here, not your normal password.",
-    defaults: { preset: "gmail", smtp_security: "ssl" },
+    defaults: { preset: "gmail", smtp_security: "ssl", imap_security: "ssl" },
     secret: [
-      { key: "preset", label: "Provider", options: [["gmail", "Gmail"], ["outlook", "Outlook or Microsoft 365"], ["zoho", "Zoho Mail"], ["yahoo", "Yahoo Mail"], ["custom", "Another provider"]] },
+      { key: "preset", label: "Provider", options: [["gmail", "Gmail"], ["outlook", "Outlook or Microsoft 365"], ["zoho", "Zoho Mail"], ["yahoo", "Yahoo Mail"], ["privateemail", "Private Email (Namecheap)"], ["custom", "Another provider"]] },
       { key: "address", label: "Email address", placeholder: "you@geninfos.com" },
       { key: "password", label: "Password or app password", hidden: true },
+      { key: "name", label: "Your name, shown in From", placeholder: "Alex Smith", optional: true, hint: "On drafts and sent mail. Leave it empty to show just the address." },
       { key: "imap_host", label: "IMAP server", placeholder: "imap.example.com", when: isCustom },
-      { key: "smtp_host", label: "SMTP server", placeholder: "smtp.example.com", when: isCustom },
+      { key: "imap_security", label: "IMAP encryption", options: [["ssl", "SSL (usually port 993)"], ["starttls", "STARTTLS (usually port 143)"]], when: isCustom },
+      { key: "imap_port", label: "IMAP port", placeholder: "993", optional: true, when: isCustom },
+      { key: "smtp_host", label: "SMTP server", placeholder: "smtp.example.com", optional: true, hint: "Leave it empty for a mailbox that only reads and saves drafts.", when: isCustom },
       { key: "smtp_port", label: "SMTP port", placeholder: "465", optional: true, when: isCustom },
       { key: "smtp_security", label: "SMTP encryption", options: [["ssl", "SSL (usually port 465)"], ["starttls", "STARTTLS (usually port 587)"]], when: isCustom },
+      { key: "drafts_folder", label: "Drafts folder", placeholder: "Found automatically", optional: true, hint: "Leave it empty: Ringkeeper asks the server which folder holds drafts. Type a name only if it picks the wrong one." },
       TEST_ADDRESS,
     ],
-    note: "Reading runs and never marks mail as read. Drafts, moving and sending wait for your approval; deleting, and sending to more than 10 people at once, need the name typed.",
+    note: "Reading runs and never marks mail as read. Saving a draft runs and is logged, since it reaches nobody (you can hold drafts for your OK too). Moving and sending wait for your approval; deleting, and sending to more than 10 people at once, need the name typed. Set it to Drafts only on the connection and it never sends.",
     noteFor: (parts) => MAILBOX_NOTES[parts.preset ?? ""],
   },
   smtp: {

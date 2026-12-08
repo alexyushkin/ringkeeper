@@ -19,6 +19,12 @@ and no password to type:
   Ringkeeper's vault. It starts as Production, so its changes wait for your approval, as every
   client connection does.
 - **The tools for every client**, as shared tools for all projects.
+- **Email (IMAP)**, as a [Mailbox](services/mailbox.md) connection set to Drafts only: it can't
+  send in Connect, so it doesn't start to here. Turn Drafts only off on the connection to let
+  it send (each email waits for your approval). Its server (SSL or STARTTLS), your name in From
+  and its Drafts folder come with it.
+- **"AI apps may use this client without switching"**: a client that has it off in Connect has
+  it off here too (the client's Settings tab). See [passes](passes.md).
 
 Connect keeps everything as it was: nothing there changes, and your AI apps keep working with
 Connect until you move them to a [pass](passes.md).
@@ -31,8 +37,8 @@ Connect until you move them to a [pass](passes.md).
 - **A tool that needs a program this computer doesn't have** (Node.js, say) is listed with what
   it needs.
 - **A connection that's switched off in Connect**, and archived clients, stay behind.
-- Connect's own per-client rules for what the AI may do don't come over: Ringkeeper's approvals
-  and each connection's tool settings apply instead.
+- Connect's own per-client rules for what the AI may do (and its chosen actions) don't come
+  over: Ringkeeper's approvals and each connection's tool settings apply instead.
 
 ## How it's kept safe
 

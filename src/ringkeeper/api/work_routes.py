@@ -515,6 +515,7 @@ def _audit_row(event: AuditEvent, owners: dict[str, str] | None = None) -> dict[
         "outcome": event.outcome.value, "reason": event.reason, "args": event.args,
         "result": event.result, "session_id": event.session_id,
         "decision_id": str(event.decision_id) if event.decision_id else None,
+        "chosen_project": event.chosen_project,
     }  # fmt: skip
 
 

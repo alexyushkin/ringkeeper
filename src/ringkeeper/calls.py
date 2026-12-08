@@ -16,6 +16,12 @@ class Caller:
     project: str | None
     session_id: str | None
     token_id: str | None
+    # A pass for every client: `project` is the one chosen in the app (None: none yet).
+    every_client: bool = False
+    # This call named its own client or project (services.passes.for_call); `chosen` is the
+    # project the app had chosen then (None: none).
+    named: bool = False
+    chosen: str | None = None
 
 
 @dataclass(frozen=True)
@@ -27,6 +33,9 @@ class ToolCall:
     args: dict[str, Any] = field(default_factory=dict[str, Any])
     # A list tool's `fields`: applied to its answer by the gateway, never sent to the service.
     fields: tuple[str, ...] = ()
+    # The client or project this call names (a pass for every client): checked and applied
+    # before anything else (services.passes.for_call).
+    client: str | None = None
 
 
 def canonical_json(value: object) -> str:

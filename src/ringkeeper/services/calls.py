@@ -292,6 +292,20 @@ def _record(call: ToolCall, outcome: AuditOutcome, **fields: Any) -> None:
         audit.record(session, call, outcome, **fields)
 
 
+def _named_or_refuse(call: ToolCall) -> ToolCall:
+    """A call that names its client or project, with the caller for that project (refused and
+    audited when it can't be)."""
+    from ringkeeper.services import passes  # noqa: PLC0415 (passes reaches projects)
+
+    with session_scope() as session:
+        try:
+            return replace(call, caller=passes.for_call(session, call.caller, call.client or ""))
+        except RefusalError as refusal:
+            caught = refusal
+    _record(call, AuditOutcome.REFUSED, reason=caught.reason)
+    raise caught
+
+
 def _authorize_or_refuse(call: ToolCall, spec: ToolSpec) -> Authorized:
     with session_scope() as session:
         try:
@@ -387,8 +401,14 @@ def unauthenticated(
         )
 
 
-def bound_instances(caller: Caller) -> list[dict[str, Any]]:
-    """The calling project's own instances, for the list_instances tool. No secrets."""
+def bound_instances(caller: Caller, client: str | None = None) -> list[dict[str, Any]]:
+    """The calling project's own instances, for the list_instances tool. No secrets. `client`:
+    the client or project the call names (services.passes.for_call)."""
+    if client:
+        from ringkeeper.services import passes  # noqa: PLC0415 (passes reaches projects)
+
+        with session_scope() as session:
+            caller = passes.for_call(session, caller, client)
     if caller.project is None:
         raise no_project(caller)
     with session_scope() as session:
@@ -420,8 +440,9 @@ def bound_instances(caller: Caller) -> list[dict[str, Any]]:
 def usable_tools(caller: Caller, adapter: Adapter) -> set[str] | None:
     """The tools the calling project's connections of this kind can use: those their links
     allow, and their accounts were given access for. None lists them all (no project, or no
-    connection of this kind: a call is refused anyway, and says why)."""
-    if caller.project is None:
+    connection of this kind: a call is refused anyway, and says why). A pass for every client
+    sees them all: each call may name another client's project, and is checked as that one's."""
+    if caller.project is None or caller.every_client:
         return None
     with session_scope() as session:
         project = session.scalars(
@@ -475,7 +496,9 @@ async def _refuse_what_cant_be_kept(call: ToolCall) -> None:
 
 async def _screened(call: ToolCall, spec: ToolSpec, target: Target, is_write: bool) -> ToolCall:
     """The call as the tool's own screen leaves it; refused in a routine's dry run if it
-    would change something."""
+    would change something, and for a client set to Look only."""
+    if is_write and call.tool != undo.REVERT_TOOL:
+        await _refuse_for_look_only(call)
     if spec.screen is not None:
         try:
             screened = await anyio.to_thread.run_sync(spec.screen, target, call.args)
@@ -503,6 +526,22 @@ def _saves_a_copy(call: ToolCall, spec: ToolSpec) -> bool:
         spec.logged is not None
         and call.service is not InstanceType.MCP
         and (named.startswith("save_"))
+    )
+
+
+async def _refuse_for_look_only(call: ToolCall) -> None:
+    """A client set to Look only has nothing changed for it, by anyone."""
+    from ringkeeper.services import clients  # noqa: PLC0415 (clients reaches projects)
+
+    whose = await _db(partial(clients.look_only, project=call.caller.project))
+    if whose is None:
+        return
+    reason = f"{whose} is set to Look only"
+    await anyio.to_thread.run_sync(partial(_record, call, AuditOutcome.REFUSED, reason=reason))
+    raise RefusalError(
+        f"{whose} is set to Look only in Ringkeeper, so nothing was changed. Reading works. If "
+        "this change is wanted, the user turns Look only off on the client's Settings tab.",
+        reason,
     )
 
 
@@ -576,7 +615,22 @@ async def _refuse_in_a_dry_run(call: ToolCall, target: Target) -> None:
 
 
 async def run_call(call: ToolCall, vault: Vault) -> JSON:
-    """Run one gateway tool call through every check. Returns a scrubbed result."""
+    """Run one gateway tool call through every check. Returns a scrubbed result. A call that
+    names its client or project runs for that project, and its result says so when that isn't
+    the one chosen in the app."""
+    if call.client:
+        call = await anyio.to_thread.run_sync(_named_or_refuse, call)
+    result = await _run_checked(call, vault)
+    if call.caller.named:
+        from ringkeeper.services import passes  # noqa: PLC0415 (passes reaches projects)
+
+        note = await _db(partial(passes.ran_for, caller=call.caller))
+        if note:
+            result = {"ran_for": note, **result}
+    return result
+
+
+async def _run_checked(call: ToolCall, vault: Vault) -> JSON:
     adapter = ADAPTERS[call.service]
     spec = adapter.tool(call.tool)
     auth = await anyio.to_thread.run_sync(_authorize_or_refuse, call, spec)

@@ -15,10 +15,11 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy import select
 
+from ringkeeper.adapters import mailbox
 from ringkeeper.config import get_settings
 from ringkeeper.db import session_scope
 from ringkeeper.errors import RuleViolationError
-from ringkeeper.models import Env, Instance, Project, ProjectInstance
+from ringkeeper.models import Client, Env, Instance, InstanceType, Project, ProjectInstance
 from ringkeeper.services import claude_desktop, connect_handover
 from ringkeeper.vault import get_vault
 from tests.helpers import make_project
@@ -193,3 +194,92 @@ def test_what_was_changed_or_locked_for_another_ringkeeper_is_refused() -> None:
         connect_handover.open_sent(
             settings, connect_handover.folder(settings.data_dir) / "from-connect-junk.json"
         )
+
+
+def email_imap(id: str, **fields: str) -> dict[str, Any]:
+    """Connect's own Email (IMAP) tool, as Connect sends it: a program only Connect has."""
+    values = {
+        "IMAP_HOST": "mail.privateemail.com", "IMAP_PORT": "993", "IMAP_SSL": "on",
+        "EMAIL_ADDRESS": "alex@acmebakery.example", "EMAIL_NAME": "Alex", "DRAFTS_FOLDER": "",
+        **fields,
+    }  # fmt: skip
+    sent: dict[str, Any] = {k: {"value": v} for k, v in values.items()}
+    sent["EMAIL_APP_PASSWORD"] = {"secret": "fake-app-password-3"}
+    return {"id": id, "name": "Email (IMAP)", "kind": "local", "command": "ringkeeper-tools",
+            "args": ["email-imap"], "fields": sent}  # fmt: skip
+
+
+def test_connect_s_email_comes_over_as_a_drafts_only_mailbox(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ringkeeper import netpolicy  # noqa: PLC0415
+
+    def anywhere(_host: str) -> None:
+        return None
+
+    monkeypatch.setattr(netpolicy, "check_host", anywhere)
+    sent = payload()
+    sent["clients"][0]["connections"] += [
+        email_imap("email"),
+        email_imap("other", IMAP_HOST="imap.bakery-mail.example", IMAP_PORT="1993"),
+        email_imap("plain", IMAP_SSL="off", IMAP_PORT="143"),
+    ]
+    settings = get_settings()
+    opened = connect_handover.open_sent(settings, send(sent))
+    with session_scope() as session:
+        shown = connect_handover.summary(session, opened)
+        made = connect_handover.bring_in(session, settings, opened)
+    [acme] = shown["clients"]
+    kinds = {c["name"] + c["transport"] for c in acme["connections"]}
+    assert "Email (IMAP)mailbox" in kinds
+    assert made["left"] == [
+        "Acme Bakery: CRM (its sign-in was made in Ringkeeper Connect: sign in to it again "
+        "here, from Connectors > Browse connectors)"
+    ]
+    with session_scope() as session:
+        rows = {
+            i.name: i
+            for i in session.scalars(select(Instance).where(Instance.type == InstanceType.MAILBOX))
+        }
+        assert len(rows) == 3  # the STARTTLS one too
+        for row in rows.values():
+            assert row.config[mailbox.DRAFTS_ONLY] is True  # it can't send in Connect
+            assert row.env is Env.PROD
+        secrets = [
+            json.loads(get_vault(settings).resolve(r.secret_ref or "").reveal())
+            for r in rows.values()
+        ]
+    private = next(s for s in secrets if s["preset"] == "privateemail")
+    assert private["address"] == "alex@acmebakery.example"
+    assert private["password"] == "fake-app-password-3"
+    assert mailbox.settings(json.dumps(private))["imap_host"] == "mail.privateemail.com"
+    assert (private["name"], private["drafts_folder"]) == ("Alex", "")
+    custom = next(s for s in secrets if s.get("imap_host") == "imap.bakery-mail.example")
+    assert (custom["imap_port"], custom["imap_security"]) == (1993, "ssl")
+    assert mailbox.settings(json.dumps(custom))["smtp"] is None  # reads and saves drafts only
+    plain = next(s for s in secrets if s.get("imap_security") == "starttls")
+    assert (plain["imap_host"], plain["imap_port"]) == ("mail.privateemail.com", 143)
+    # Sending again brings in nothing new: the mailboxes are known.
+    again = connect_handover.open_sent(settings, send(sent, "from-connect-2.json"))
+    with session_scope() as session, pytest.raises(RuleViolationError, match="nothing new"):
+        connect_handover.bring_in(session, settings, again)
+
+
+def test_a_client_connect_makes_ai_apps_switch_to_first_comes_over_that_way() -> None:
+    sent = payload()
+    sent["clients"][0]["switchFirst"] = True
+    sent["clients"][0]["guard"] = "look_only"
+    sent["clients"].append({"name": "Globex Corp", "connections": [
+        {"id": "notes", "name": "Notes", "kind": "local", "command": sys.executable,
+         "args": ["-V"], "fields": {}}]})  # fmt: skip
+    settings = get_settings()
+    with session_scope() as session:
+        connect_handover.bring_in(
+            session, settings, connect_handover.open_sent(settings, send(sent))
+        )
+    with session_scope() as session:
+        flags = {c.name: c.use_without_switching for c in session.scalars(select(Client))}
+    assert flags == {"Acme Bakery": False, "Globex Corp": True}
+    with session_scope() as session:
+        looking = {c.name: c.look_only for c in session.scalars(select(Client))}
+    assert looking == {"Acme Bakery": True, "Globex Corp": False}

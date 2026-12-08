@@ -26,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ringkeeper import browser, netpolicy, remote
-from ringkeeper.adapters import mcp, vendor
+from ringkeeper.adapters import mailbox, mcp, vendor
 from ringkeeper.adapters.base import HOLD_DRAFTS, ToolError
 from ringkeeper.api.auth import AdminDep
 from ringkeeper.api.deps import (
@@ -553,10 +553,21 @@ class ClientOut(BaseModel):
     cap_usd: float | None = None
     default_project: str | None = None  # as chosen; with one project, that one is used
     own: bool = False  # the operator's own client: general work goes here
+    # AI apps with a pass for every client may name it in a call without switching to it.
+    use_without_switching: bool = True
+    look_only: bool = False  # nothing is changed for it, by a task or an AI app
 
 
 class OwnIn(Input):
     own: bool
+
+
+class SwitchingIn(Input):
+    allowed: bool
+
+
+class LookOnlyIn(Input):
+    on: bool
 
 
 class DefaultProjectIn(Input):
@@ -569,6 +580,10 @@ def _with_month(session: Session, listed: list[clients.Listed]) -> list[ClientOu
     rows = session.execute(
         select(Client.slug, Client.monthly_cap_usd, Client.default_project, Client.own)
     ).all()
+    switch_first = set(
+        session.scalars(select(Client.slug).where(Client.use_without_switching.is_(False)))
+    )
+    looking = set(session.scalars(select(Client.slug).where(Client.look_only.is_(True))))
     caps = {slug: (cap, default) for slug, cap, default, _own in rows}
     owns = {slug for slug, _cap, _default, own in rows if own}
     return [
@@ -578,6 +593,8 @@ def _with_month(session: Session, listed: list[clients.Listed]) -> list[ClientOu
             cap_usd=caps.get(c.slug, (None, None))[0],
             default_project=caps.get(c.slug, (None, None))[1],
             own=c.slug in owns,
+            use_without_switching=c.slug not in switch_first,
+            look_only=c.slug in looking,
         )
         for c in listed
     ]
@@ -618,6 +635,31 @@ def set_own_client(slug: str, data: OwnIn, session: WriteSessionDep) -> ClientOu
     client = clients.set_own(session, slug, data.own)
     said = f"marked {client.name} as your own" if data.own else f"unmarked {client.name}"
     admin_audit.record(session, "client.own", said, by=OWNER)
+    return _client_out(session, client.slug)
+
+
+@router.put("/clients/{slug}/use-without-switching")
+def set_use_without_switching(slug: str, data: SwitchingIn, session: WriteSessionDep) -> ClientOut:
+    """Whether AI apps with a pass for every client may use this client in a call without
+    switching to it first."""
+    client = clients.set_use_without_switching(session, slug, data.allowed)
+    said = (
+        f"let AI apps use {client.name} without switching to it"
+        if data.allowed
+        else f"made AI apps switch to {client.name} before using it"
+    )
+    admin_audit.record(session, "client.use_without_switching", said, by=OWNER)
+    return _client_out(session, client.slug)
+
+
+@router.put("/clients/{slug}/look-only", dependencies=[RecentAuth])
+def set_look_only(slug: str, data: LookOnlyIn, session: WriteSessionDep) -> ClientOut:
+    """Look only: nothing is changed for this client, by a task or an AI app."""
+    client = clients.set_look_only(session, slug, data.on)
+    said = (
+        f"set {client.name} to Look only" if data.on else f"turned Look only off for {client.name}"
+    )
+    admin_audit.record(session, "client.look_only", said, by=OWNER)
     return _client_out(session, client.slug)
 
 
@@ -734,6 +776,7 @@ class ConnectionPatch(Input):
     base_url: str | None = None
     # Its drafts wait for approval too (by default, saving a draft runs: it reaches nobody).
     hold_drafts: bool | None = None
+    drafts_only: bool | None = None  # a mailbox that never sends
     # Required with a new base_url: the key goes wherever the address points, so
     # an address can't be changed to send the stored key somewhere else.
     secret: str | None = Field(default=None, repr=False)
@@ -859,6 +902,8 @@ def _with_config(instance: Instance, changes: dict[str, Any]) -> dict[str, Any]:
         config["expires_at"] = changes["expires_at"] or None
     if changes.get("hold_drafts") is not None:
         config[HOLD_DRAFTS] = bool(changes["hold_drafts"])
+    if changes.get("drafts_only") is not None:
+        config[mailbox.DRAFTS_ONLY] = bool(changes["drafts_only"])
     return config
 
 

@@ -6,18 +6,24 @@ first. A change in them changes what runs without asking, so it is audited.
 """
 
 import asyncio
+import threading
 
 from sqlalchemy.orm import Session
 
 from ringkeeper.adapters import mcp
-from ringkeeper.adapters.base import JSON, Target
+from ringkeeper.adapters.base import JSON, Target, ToolError
 from ringkeeper.db import session_scope
 from ringkeeper.errors import RuleViolationError
 from ringkeeper.models import InstanceType
 from ringkeeper.services import admin_audit, instances, mcp_oauth
 from ringkeeper.vault import get_vault
 
-TIMEOUT_SECONDS = 30
+# As long as a call may take (adapters.mcp): a program's first start can download it.
+TIMEOUT_SECONDS = mcp.TIMEOUT_SECONDS
+STILL_STARTING = (
+    "{name} is still starting: the first start can take a few minutes while it downloads what "
+    "it needs. Try again in a minute."
+)
 LABELS = {mcp.READ: "runs without asking", mcp.APPROVE: "waits", mcp.CONFIRM: "needs the name"}
 
 
@@ -33,9 +39,25 @@ def refresh(name: str) -> JSON:
     async def ask() -> JSON:
         return await asyncio.wait_for(mcp.tools_of(target), TIMEOUT_SECONDS)
 
-    listed = asyncio.run(ask())
+    try:
+        listed = asyncio.run(ask())
+    except TimeoutError:
+        raise ToolError(STILL_STARTING.format(name=name)) from None
     remember(name, listed)
     return listed
+
+
+def refresh_later(name: str) -> None:
+    """Refresh in the background: after a sign-in, the page says it's connected straight away,
+    and a program's first start (which can take minutes) doesn't keep it waiting."""
+
+    def work() -> None:
+        try:
+            refresh(name)
+        except Exception:
+            return
+
+    threading.Thread(target=work, daemon=True, name=f"rk-tools-{name}").start()
 
 
 def takes(name: str, tool: str, argument: str) -> None:

@@ -44,6 +44,17 @@ export function reachesEverything(connection: Reach | undefined, scope: Record<s
   return connection?.type === "github" && shared && !(scope.repo ?? "").trim();
 }
 
+export interface LocalField {
+  env: string;
+  label: string;
+  secret: boolean;
+  hint: string;
+  url: string;
+  pattern: string;
+  pattern_hint: string;
+  placeholder: string;
+}
+
 export interface RemoteService {
   key: string;
   name: string;
@@ -59,6 +70,8 @@ export interface RemoteService {
   url_label?: string;
   url_hint?: string;
   local?: boolean;
+  /** A program on this computer that takes its keys from this form (Namecheap). */
+  local_fields?: LocalField[];
   needs?: string;
   /** Signs in through your own app of this kind (Settings › Developer apps), like Meta. */
   provider?: string;
@@ -552,6 +565,14 @@ export function LibraryCard({ connection, projects, services, onChange }: { conn
               hint="Off: saving a draft runs and is logged, since it reaches nobody, and the task's result links it. Sending always waits for your OK."
             />
           ) : null}
+          {connection.type === "mailbox" ? (
+            <Toggle
+              label="Drafts only: never send"
+              checked={connection.config.drafts_only === true}
+              onChange={(on) => void patch({ drafts_only: on }, on ? "It only saves drafts now: you send them from your mail app." : "It can send again, each email after your OK.")}
+              hint="On: the AI can read this mailbox and save drafts, and you send them yourself from your mail app. Sending isn't offered, and is refused if asked for."
+            />
+          ) : null}
           <Details label="Change">
             <div className="space-y-3">
               <Field label="Name" value={title} onChange={setTitle} hint={`As it shows in Ringkeeper. The AI knows it as ${connection.name}.`} />
@@ -621,6 +642,7 @@ export function ConnectRemote({ service, client, project, shared = false, onAdde
   // A base already pinned on the built-in connection, offered again here.
   const [scope, setScope] = useState<Record<string, string>>(startScope ?? {});
   const [token, setToken] = useState("");
+  const [fields, setFields] = useState<Record<string, string>>({});
   const [url, setUrl] = useState("");
   const [pasting, setPasting] = useState(!service.signin);
   const [waiting, setWaiting] = useState<string | null>(null); // the name sent, until it's there
@@ -697,6 +719,55 @@ export function ConnectRemote({ service, client, project, shared = false, onAdde
     } finally {
       setBusy(false);
     }
+  }
+
+  const keyed = service.local_fields ?? [];
+  const keyedOk = keyed.every((f) => {
+    const value = (fields[f.env] ?? "").trim();
+    return value && (!f.pattern || new RegExp(f.pattern).test(value));
+  });
+
+  async function addKeyed() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("connections/remote", { json: { ...body, fields } });
+      setFields({});
+      onAdded(name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (keyed.length) {
+    return (
+      <div className="space-y-3 rounded-xl border border-line p-3">
+        {service.beta ? <p className="text-sm text-muted">Beta: Ringkeeper hasn&apos;t tried {service.name} with a real account yet.</p> : null}
+        {service.note ? <p className="text-sm text-muted">{service.note}</p> : null}
+        <EnvChoice value={env} onChange={setEnv} tool />
+        <Field label="Name" value={title} onChange={setTyped} hint="As it shows in Ringkeeper. Change it if you like." />
+        {keyed.map((f) => {
+          const value = fields[f.env] ?? "";
+          const wrong = Boolean(value.trim() && f.pattern && !new RegExp(f.pattern).test(value.trim()));
+          return (
+            <div key={f.env} className="space-y-1">
+              <Field label={f.label} type={f.secret ? "password" : "text"} value={value} placeholder={f.placeholder || undefined} onChange={(v) => setFields((now) => ({ ...now, [f.env]: v }))} hint={wrong ? f.pattern_hint : f.hint} />
+              {f.url ? (
+                <a href={f.url} target="_blank" rel="noreferrer" className="text-sm text-accent underline">
+                  Where to find it
+                </a>
+              ) : null}
+            </div>
+          );
+        })}
+        {error ? <Alert>{error}</Alert> : null}
+        <Button kind="primary" busy={busy} disabled={!title.trim() || !env || !keyedOk} onClick={addKeyed}>
+          Connect
+        </Button>
+      </div>
+    );
   }
 
   if (service.local) {

@@ -1,4 +1,4 @@
-# Mailbox (Gmail, Outlook, Zoho, Yahoo or any IMAP)
+# Mailbox (Gmail, Outlook, Zoho, Yahoo, Private Email or any IMAP)
 
 ## Where to get the password
 
@@ -10,7 +10,13 @@ Choose your provider and enter the address and password. Most providers want an
 - **Zoho:** an app password if two-factor sign-in is on, with IMAP turned on in Mail
   settings.
 - **Yahoo:** Account security › Generate app password.
-- **Another provider:** its IMAP and SMTP servers too.
+- **Private Email (Namecheap):** turn IMAP on first, in its webmail under Settings › Connect
+  third-party apps. Then the mailbox's own password, or an app password if you made one.
+- **Another provider:** its IMAP server too (SSL, or STARTTLS on port 143), and its SMTP server
+  to send. Leave the SMTP server empty for a mailbox that only reads and saves drafts.
+
+**Your name, shown in From** goes on drafts and sent mail. **Drafts folder** is found by
+itself; type a name only if the server picks the wrong one.
 
 **Microsoft:** for Microsoft 365, use the [Microsoft account](microsoft.md) tile instead.
 Microsoft has turned password sign-in off for IMAP there, and is doing the same for SMTP.
@@ -19,11 +25,24 @@ Microsoft has turned password sign-in off for IMAP there, and is doing the same 
 
 - **Read:** folders, searching, reading a message. Reading never marks mail as read.
 - **Change:** save a draft, move a message, send, move to the trash.
+- **Replies:** `draft_reply` writes a reply to a message and saves it as a draft. It fills in who
+  it goes to (the Reply-To or the sender; with reply all, everyone else it went to, leaving out
+  your own address), "Re:" once, the headers that keep it in the same conversation, and the
+  earlier message quoted underneath ("On <date>, <name> wrote:").
+- **Drafts:** list the drafts, and delete one. Only a message in the Drafts folder that's marked
+  as a draft can be deleted, with the connection's name typed.
+
+**Drafts only:** turn it on under the connection (Connections › the mailbox) and it never
+sends. The AI can read and save drafts, and you send them yourself from your mail app: sending
+isn't offered, and it's refused if asked for. A mailbox with no SMTP server works the same way.
+Email (IMAP) from [Ringkeeper Connect](../from-connect.md) comes over set to Drafts only.
 
 ## What's held
 
 - **Reading runs.**
-- **Drafts, moving and sending** wait for your approval, even on test data.
+- **Saving a draft runs** and is in Activity, since it reaches nobody. Turn on **Hold drafts
+  for my OK too** under the connection to approve each one first.
+- **Moving and sending** wait for your approval, even on test data.
 - **Deleting, and sending to more than 10 people at once,** need the connection's name
   typed, in the app. Chat apps and notifications can't approve those.
 - **A test to your own address runs by itself,** if you set one. The AI can't change

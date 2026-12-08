@@ -114,7 +114,8 @@ async def test_a_draft_runs_without_asking_even_on_production(
     assert result["saved"] == "draft"
     assert result["message_id"]
     [(folder, flags, _raw)] = server.appended
-    assert (folder, flags) == ('"[Gmail]/Brouillons"', "(\\Draft)")
+    # Marked as a draft and as read, so it doesn't show as new mail.
+    assert (folder, flags) == ('"[Gmail]/Brouillons"', "(\\Draft \\Seen)")
     with session_scope() as session:
         [row] = session.query(AuditEvent).all()
         assert (row.tool, row.outcome) == ("create_draft", AuditOutcome.EXECUTED)

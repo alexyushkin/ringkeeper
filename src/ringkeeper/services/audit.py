@@ -54,6 +54,9 @@ def record(
         args_hash=args_hash(call.args),
         result=None if result is None else safe_text(result),
         decision_id=decision_id,
+        chosen_project=(call.caller.chosen or "")
+        if call.caller.named and call.caller.chosen != call.caller.project
+        else None,
     )
     session.add(event)
     session.flush()

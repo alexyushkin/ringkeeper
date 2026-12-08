@@ -260,6 +260,11 @@ class Client(Base):
     # The operator's own work: general requests (a web lookup, writing) go to its default
     # project when nothing is chosen. One client at most.
     own: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # A call from a pass for every client may name this client while another is chosen in the
+    # app (services.passes.for_call). Off: the app must switch to it first.
+    use_without_switching: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Look only: no change is made for this client, by a task or an AI app (services.calls).
+    look_only: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
 class Agent(TimestampMixin, Base):
@@ -663,6 +668,8 @@ class AuditEvent(Base):
     decision_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("decisions.id", name="fk_audit_events_decision")
     )
+    # The call named its project while the app had this one chosen ("" when none was).
+    chosen_project: Mapped[str | None] = mapped_column(Text)
 
 
 class Task(Base):

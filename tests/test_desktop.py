@@ -1076,9 +1076,14 @@ def test_cowork_and_code_tab_folders_and_claude_projects_are_offered(
         "projects": 1,
         "connections": 0,
     }
-    assert gi | {"month_usd": 0.0, "cap_usd": None, "default_project": None, "own": False} in (
-        win.get("/bff/clients").json()
-    )
+    assert gi | {
+        "month_usd": 0.0,
+        "cap_usd": None,
+        "default_project": None,
+        "own": False,
+        "use_without_switching": True,
+        "look_only": False,
+    } in (win.get("/bff/clients").json())
     assert (
         win.post("/bff/desktop/claude-projects/nope", json={"name": "x", "owner": "y"}).status_code
         == 404

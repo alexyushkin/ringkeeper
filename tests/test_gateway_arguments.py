@@ -88,10 +88,9 @@ def test_what_it_takes_reads_plainly() -> None:
     sql = takes(tool("supabase", "query").parameters)
     assert sql.startswith("sql (text, needed), params (")
     assert "max_rows (whole number" in sql
-    assert takes(tool("memory", "recall").parameters) == "query (text)"
-    assert takes(tool("supabase", "list_instances").parameters) == (
-        "nothing: call it with no arguments"
-    )
+    # `client` is only for a pass for every client (services.passes.for_call).
+    assert takes(tool("memory", "recall").parameters) == "query (text), client (text)"
+    assert takes(tool("supabase", "list_instances").parameters) == "client (text)"
     assert "kind (one of Where things live, How we do it, Gotcha, Decision" in takes(
         tool("memory", "remember").parameters
     )

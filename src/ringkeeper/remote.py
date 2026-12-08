@@ -62,6 +62,20 @@ def values(value: str) -> list[str]:
 
 
 @dataclass(frozen=True)
+class LocalField:
+    """A setting a program on this computer needs (its key, say), given to it as `env`."""
+
+    env: str
+    label: str
+    secret: bool = False
+    hint: str = ""
+    url: str = ""  # where to find it
+    pattern: str = ""
+    pattern_hint: str = ""
+    placeholder: str = ""
+
+
+@dataclass(frozen=True)
 class Guard:
     """What a kind of service needs, whatever a tool's own rule says: a tool with one of
     `final` in its name needs the connection's name typed (unless it also has one of
@@ -295,6 +309,8 @@ class Remote:
     paste_steps: str = ""
     paste_warning: str = ""  # shown above the field: a pasted token that ends, say
     auth_scheme: str = "Bearer"  # Authorization: <scheme> <token>
+    # A pasted key that goes in a header of its own, as it is (X-API-Key: <key>), not Authorization.
+    auth_header: str = ""
     scope: tuple[ScopeField, ...] = ()
     # Tools that are fine on a scoped link though they take no scope argument.
     open_tools: frozenset[str] = frozenset()
@@ -322,6 +338,8 @@ class Remote:
     # A server that runs on this computer with your CLI's login: how to start it.
     local: tuple[str, ...] = ()
     local_env: Mapping[str, str] = field(default_factory=dict[str, str])
+    # A program on this computer that takes its keys from a form, not a login (Namecheap).
+    local_fields: tuple[LocalField, ...] = ()
     # Tools that run any command of a CLI, and the argument that holds it (ringkeeper.cloud_rules).
     cli: str = ""
     command_tools: Mapping[str, str] = field(default_factory=dict[str, str])
@@ -624,12 +642,63 @@ CATALOG: tuple[Remote, ...] = (
         "name, so add that server by its address instead.",
         url_label="Your Payload MCP address", url_hint="https://cms.example.com/api/mcp",
     ),
+    Remote(
+        "namecheap", "Namecheap", "", signin=False, paste=None, category="Other", guard="held",
+        local=("npx", "-y", "namecheap-api-mcp@1.0.1"),
+        local_fields=(
+            LocalField("NAMECHEAP_API_USER", "Namecheap username",
+                       hint="The username the client signs in to Namecheap with."),
+            LocalField("NAMECHEAP_API_KEY", "API key", secret=True,
+                       hint="In the client's Namecheap account: Profile, Tools, Namecheap API "
+                       "Access, Manage. Turn it on, then copy the API key.",
+                       url="https://ap.www.namecheap.com/settings/tools/apiaccess/"),
+            LocalField("NAMECHEAP_CLIENT_IP", "This computer's internet address",
+                       hint="Search what is my IP on this computer to see it. On the same "
+                       "Namecheap page, under Whitelisted IPs, add it too.",
+                       url="https://ap.www.namecheap.com/settings/tools/apiaccess/",
+                       pattern=r"^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])[.]){3}"
+                       r"(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])$",
+                       pattern_hint="Four numbers separated by dots, like 203.0.113.7: Namecheap "
+                       "doesn't take the longer kind of address.",
+                       placeholder="203.0.113.7"),
+        ),
+        beta=True,
+        note="Domains, DNS records, nameservers, email forwarding and domain lock. Made by the "
+        "community (namecheap-api-mcp, MIT licence) and runs on this computer; it can't buy, "
+        "renew or transfer anything. Namecheap turns API access on only for accounts with 20 "
+        "domains, $50 in the balance or $50 spent in two years, and answers only this "
+        "computer's address. Changing DNS records replaces the whole list, so it reads them "
+        "first. Changes wait for approval.",
+    ),
+    Remote(
+        "dataforseo_mcp", "DataForSEO (MCP)", "https://mcp.dataforseo.com/v3/mcp", signin=True,
+        paste="DataForSEO API token", auth_scheme="Basic",
+        paste_url="https://app.dataforseo.com/api-access",
+        paste_steps="On DataForSEO's API Access page, click Send by Email to get the ready-made "
+        "token (a long code), and paste it here. It isn't the API password itself.",
+        category="Other", beta=True,
+        note="DataForSEO's own AI tools: search results, keywords and backlinks. There's no "
+        "subscription: every lookup is paid from the account's balance, usually a few cents or "
+        "less. The DataForSEO tile under Any API reaches the same data by its API.",
+    ),
+    Remote(
+        "asana", "Asana", "https://mcp.asana.com/v2/mcp", signin=True, paste=None,
+        category="Work", provider="asana", beta=True,
+        note="Find, create and update the client's Asana tasks and projects. Signs in through "
+        "an Asana MCP app of your own (Settings > Developer apps). An Enterprise workspace's "
+        "admin may have to allow your app.",
+    ),
     # --- Payments ---
     Remote(
-        "stripe", "Stripe", "https://mcp.stripe.com", signin=True, paste=None,
+        "stripe", "Stripe", "https://mcp.stripe.com", signin=True,
+        paste="Restricted key with agent access",
+        paste_url="https://dashboard.stripe.com/apikeys",
+        paste_steps="In the client's Stripe Dashboard: Developers, API keys, Create restricted "
+        "key, and choose Authorizing agent access to your account. It starts with rk_live_ (or "
+        "rk_test_ for a sandbox).",
         category="Payments", guard="payments", minor_units=True,
-        note="You pick the account and what it may do when you sign in. Use a sandbox while "
-        "you try it.",
+        note="You pick the account and what it may do when you sign in, or in the restricted "
+        "key. Use a sandbox while you try it.",
     ),
     Remote(
         "paypal", "PayPal", "https://mcp.paypal.com/mcp", signin=True, paste=None,
@@ -680,8 +749,11 @@ CATALOG: tuple[Remote, ...] = (
         "wait for approval, every time.",
     ),
     Remote(
-        "apify", "Apify", "https://mcp.apify.com", signin=True, paste=None, category="AI",
-        guard="held", note="Running an Actor costs credits, so it waits for your approval.",
+        "apify", "Apify", "https://mcp.apify.com", signin=True, paste="Apify API token",
+        paste_url="https://console.apify.com/settings/integrations",
+        paste_steps="In Apify: Settings, then API & Integrations. It starts with apify_api_.",
+        category="AI", guard="held",
+        note="Running an Actor costs credits, so it waits for your approval.",
     ),
     Remote(
         "netlify", "Netlify", "https://mcp.netlify.com/mcp", signin=True, paste=None,
@@ -821,15 +893,20 @@ CATALOG: tuple[Remote, ...] = (
         "emails uses Instantly credits.",
     ),
     Remote(
-        "lemlist", "lemlist", "https://app.lemlist.com/mcp", signin=True, paste=None,
-        category="CRM", guard="marketing", beta=True,
+        "lemlist", "lemlist", "https://app.lemlist.com/mcp", signin=True, paste="lemlist API key",
+        paste_url="https://app.lemlist.com/",
+        paste_steps="In the client's lemlist account: Settings, Team, Integrations, then "
+        "Generate. The key is shown once.",
+        auth_header="X-API-Key", category="CRM", guard="marketing", beta=True,
         note="Starting a campaign sends real outreach and needs the name typed. Finding and "
         "checking emails and phone numbers uses lemlist credits. A sign-in ends after about 30 "
         "days without use.",
     ),
     Remote(
-        "hunter", "Hunter", "https://mcp.hunter.io/mcp", signin=True, paste=None,
-        category="CRM", guard="marketing", beta=True,
+        "hunter", "Hunter", "https://mcp.hunter.io/mcp", signin=True, paste="Hunter API key",
+        paste_url="https://hunter.io/api-keys",
+        paste_steps="Create one while signed in to the client's Hunter account.",
+        auth_header="X-API-Key", category="CRM", guard="marketing", beta=True,
         note="Finding and checking emails uses Hunter credits (50 a month on the free plan). "
         "Starting a sequence sends real email and needs the name typed.",
     ),
@@ -955,8 +1032,11 @@ CATALOG: tuple[Remote, ...] = (
         "name typed here too.",
     ),
     Remote(
-        "metricool", "Metricool", "https://ai.metricool.com/mcp", signin=True, paste=None,
-        category="Social", guard="social", beta=True,
+        "metricool", "Metricool", "https://ai.metricool.com/mcp", signin=True,
+        paste="Metricool API key", paste_url="https://app.metricool.com/",
+        paste_steps="In the client's Metricool account: Account Settings, then API. A key needs "
+        "the Advanced plan or higher; signing in works on every plan.",
+        auth_header="X-Mc-Auth", category="Social", guard="social", beta=True,
         note="Works on every Metricool plan, including Free. Its sign-in page asks for wider "
         "access than its tools use. Making or scheduling a post needs the name typed.",
     ),

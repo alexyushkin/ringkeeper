@@ -25,16 +25,24 @@ what you add to the app only starts Ringkeeper's bridge on this computer.
 ## One pass for every client
 
 A pass can also be for every client: one entry in the AI app instead of one per project. Choose
-**Every client, one at a time** as its project. The AI then works with one client's project at
-a time:
+**Every client, one at a time** as its project. The AI then works with any client's project,
+one call at a time:
 
 - `ringkeeper_list_clients` lists the clients and their projects, and which one is chosen.
-- `ringkeeper_use_client` chooses one, by the client's name (when it has one project) or the
-  project's name or title. Each switch is in Activity, under the pass's name.
-- Until one is chosen, every tool says to choose first, and nothing is reached.
-- Once chosen, each call is checked exactly as that project's own pass's would be: another
-  client's connection is still refused. The choice holds for every chat in the app, until the
-  AI chooses another or the app restarts.
+- Each tool takes `client`: the client's name (when it has one project, or a default project)
+  or a project's name or title. That call runs for that project, and nothing else changes. So
+  different chats in the same app, a scheduled task included, can work on different clients at
+  once. Its answer says "Ran for …" when that isn't the chosen client, and Activity notes it.
+- `ringkeeper_use_client` chooses the client for calls that don't name one. That choice holds
+  for every chat in the app, until the AI chooses another or the app restarts. Each switch is in
+  Activity, under the pass's name.
+- A call that names no client, with none chosen, says to name or choose one, and reaches nothing.
+- Each call is checked exactly as that project's own pass's would be: another client's
+  connection is still refused, and that project's approvals and holds apply.
+
+To make AI apps switch to a client before working on it, turn off **AI apps may use this client
+without switching** on the client's Settings tab. A call that names it while another client is
+chosen is then refused, and nothing runs. A one-project pass can only ever name its own project.
 
 A project added later shows up in the list, but its kinds of connections (a CRM when no other
 project had one, say) need the AI app restarted to appear.

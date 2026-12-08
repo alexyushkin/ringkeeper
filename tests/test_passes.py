@@ -666,14 +666,15 @@ def test_nothing_answers_until_a_client_is_chosen(clients: tuple[str, Vault]) ->
     token = every_pass(vault)
     before = chosen_call(url, token, "query", {"instance": ACME_DB, **ORDERS}, "database", None)
     assert before.is_error
-    assert "choose one first with ringkeeper_use_client" in text_of(before)
+    assert "say which one this call is for with client=" in text_of(before)
+    assert "ringkeeper_use_client" in text_of(before)
     listed = chosen_call(url, token, "about", {}, "ringkeeper", None).structured_content
     assert listed["every_client"] is True
     assert [p["project"] for p in listed["projects"]] == [ACME, GLOBEX]  # by client
     assert listed["rule"]
     asked = chosen_call(url, token, "ask", {"request": "count the orders"}, "ringkeeper", None)
     assert asked.is_error
-    assert "choose one first" in text_of(asked)
+    assert "say which one this call is for" in text_of(asked)
 
 
 def test_each_call_reaches_only_the_chosen_client_s_project(clients: tuple[str, Vault]) -> None:
@@ -751,11 +752,11 @@ def test_the_ai_lists_chooses_and_switches_clients_through_the_bridge(
         return seen
 
     seen = asyncio.run(go())
-    assert "ringkeeper_list_clients, then ringkeeper_use_client" in seen["told"]
+    assert "Name the client (or project) in each call's client argument" in seen["told"]
     assert "Never use another connector" in seen["told"]
     assert {"ringkeeper_list_clients", "ringkeeper_use_client", "database_query"} <= seen["names"]
     assert seen["before"].is_error
-    assert "choose one first" in text_of(seen["before"])
+    assert "say which one this call is for" in text_of(seen["before"])
     assert seen["listed"]["chosen"] is None
     assert {p["client"] for p in seen["listed"]["projects"]} == {"acme", "globex"}
     assert seen["acme"]["project"] == ACME
