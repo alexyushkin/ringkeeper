@@ -37,8 +37,10 @@ by itself. Open the app's **Dashboard**, select the use case, click **Customize*
 | Delete | Posts and comments | Posts and comments | Posts |
 
 Pictures and video come from a public address, and each picture can have its alt text (what it
-shows, for people who can't see it). Instagram pictures must be JPEG. A Facebook post with
-several photos uploads each one unseen first, then posts them together. Neither can schedule through this API, so Facebook Pages are the only ones here that do.
+shows, for people who can't see it). A Facebook photo can also come from a file in the
+project's folder, such as one you attached to the task (Instagram and Threads fetch pictures
+themselves, so theirs need a public address). Instagram pictures must be JPEG. A Facebook post
+with several photos uploads each one unseen first, then posts them together. Neither can schedule through this API, so Facebook Pages are the only ones here that do.
 Direct messages aren't available yet.
 
 ## What's held

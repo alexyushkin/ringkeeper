@@ -28,9 +28,12 @@ JSON = dict[str, Any]
 Reader = Callable[[str, JSON, JSON | None], Awaitable[JSON]]
 # A check before a change runs: (how to read, the call's path values, its body, its account).
 Confirm = Callable[[Reader, JSON, JSON, str | None], Awaitable[None]]
-# Work done once approved, just before the call is sent, with the connection's own client: what's
-# sent then (Bluesky's pictures are uploaded first, and the post points at them).
-BeforeSend = Callable[[Any, JSON], Awaitable[JSON]]
+# Work done once approved, just before the call is sent, with the connection's own client and
+# what the call is sent with (`project`, `token`, `address`): what's sent then (Bluesky's pictures
+# are uploaded first, and the post points at them). An answer under ANSWERED means it was done
+# already (a Facebook photo from the project's folder, uploaded as a file): that's the answer.
+BeforeSend = Callable[[Any, JSON, JSON], Awaitable[JSON]]
+ANSWERED = "answered_already"
 # The vendor's own names for what a card shows, when the call only has IDs: `who`, `which`.
 Namer = Callable[[Reader, JSON, JSON, str | None], Awaitable[JSON]]
 READ, DRAFT, HELD, FINAL = "read", "draft", "held", "final"
@@ -160,10 +163,11 @@ def held(
     money: Money | None = None,
     shape: Callable[[JSON, str | None], JSON] | None = None,
     hint: str = "",
+    before_send: BeforeSend | None = None,
 ) -> Op:
     return Op(
         name, method, path, says, HELD, params=params, only=only, undo=undo, money=money,
-        shape=shape, hint=hint,
+        shape=shape, hint=hint, before_send=before_send,
     )  # fmt: skip
 
 

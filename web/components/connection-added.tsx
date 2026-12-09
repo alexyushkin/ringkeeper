@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { CheckList, keepPicked } from "@/components/check-list";
+import { DidItWork } from "@/components/did-it-work";
 import { connectionTitle } from "@/components/connection-form";
 import { NoProjects, ScopeInputs, type LibraryConnection } from "@/components/connection-library";
 import { TestButton } from "@/components/forms";
@@ -27,6 +28,7 @@ export function ConnectionAdded({ name, onAnother, onDone, onLinked, doneLabel =
   const [leftOut, setLeftOut] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tested, setTested] = useState(""); // what the test said, for "Did it work?"
 
   const connection = (connections.data ?? []).find((c) => c.name === name);
   const fields = connection?.scope_fields ?? [];
@@ -83,7 +85,8 @@ export function ConnectionAdded({ name, onAnother, onDone, onLinked, doneLabel =
         {connection?.projects.length ? `, for ${connection.projects.map(projectName).join(", ")}` : ""}.
         {connection?.config.source === "open" || connection?.config.source === "browser" ? " It needs no key." : " Its secrets are stored encrypted and won't be shown again."}
       </Alert>
-      <TestButton name={name} />
+      <TestButton name={name} onDone={(ok, message) => setTested(`${ok ? "passed" : "failed"}: ${message}`)} />
+      <DidItWork connection={connection} status={tested} />
       {connection?.all_projects ? (
         <p className="text-sm text-muted">{connection.reach}, new ones too. A project&apos;s link can be narrowed under Details.</p>
       ) : offerAll && !choosing ? (

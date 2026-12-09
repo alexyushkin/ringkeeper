@@ -71,6 +71,26 @@ audit log. Use the service's own hosted page, or a token it issued.
 
 A held action expires after 24 hours if nobody answers.
 
+## One post for several accounts
+
+When a task or an AI app posts the same thing to several of a client's accounts (Bluesky,
+Facebook Pages, Instagram, Threads), each account's post waits on its own card, showing exactly
+what goes out there, and Approvals puts them together under **Post to all**. Posts count as one
+when they're for the same client and from the same task, or asked for within five minutes of
+each other. A post that needs its connection's name typed still does: the group has a box for
+each. Any card can still be approved or denied by itself.
+
+## A tool that asks you something
+
+Some services' tools stop partway through a call to ask: which account, a code they sent you,
+"delete all 40 products?". The question shows in Approvals (and wherever your questions go, such
+as Telegram) as a short form, one box per thing it asks, naming the connection that asks. The
+call waits: **Answer** sends your answer to the tool and it carries on; **Decline** tells it no.
+If it isn't answered within about four minutes, the tool is told you didn't answer, and the
+question closes. A question that asks you to open a page shows the page's address; open it
+yourself, then click **Done**. On Telegram, answer with one line per box, like `Account: Outlet`.
+What a tool asks is its own words: check it as you would any request to approve.
+
 ## Snooze
 
 **Not now?** under an approval snoozes it for an hour, three hours, or until tomorrow at 9

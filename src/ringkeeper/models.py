@@ -269,6 +269,8 @@ class Client(Base):
     pinned: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # Hidden from the list, and refused when an AI app names it; its work and history stay.
     archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Started as "New client like this": the client whose tools it's getting (services.like_client).
+    like_client: Mapped[str | None] = mapped_column(Text)
 
 
 class Agent(TimestampMixin, Base):

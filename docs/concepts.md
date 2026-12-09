@@ -11,7 +11,11 @@ Telegram. It starts a conversation, and this is how nearly everything begins.
 
 **Client.** Someone you do work for, like General Informatics LLC. Each client's projects and
 connections are kept apart from every other client's: a task for one client can
-never reach another client's data.
+never reach another client's data. To start a client set up like one you have, open that
+client's **Settings › New client like this**: Look only and the AI apps setting are copied, and
+its tools are listed on the new client's Connections tab to add. Each one is added with the new
+client's own key or sign-in, never the other's, and then gets the same settings: which actions
+wait for approval, which are off, whether a mailbox only drafts.
 
 **Project.** One piece of a client's work: a website, an app, a set of
 automations. Every request goes to one project, and its task works in that

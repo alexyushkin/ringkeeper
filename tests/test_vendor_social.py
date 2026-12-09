@@ -582,3 +582,123 @@ def test_alt_text_and_photo_posts_on_meta() -> None:
     }  # fmt: skip
     assert "attached_media" in vendor.OPERATIONS["facebook.create_post"][1].only
     assert READ  # (the levels used above)
+
+
+# --- Pictures from the project's folder ---
+
+
+@pytest.fixture
+def project_folder(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """A project's folder with a picture in it, and one file next to it that isn't the project's."""
+    from ringkeeper.adapters import files  # noqa: PLC0415
+
+    folder = tmp_path / "acme-site"
+    (folder / "attachments").mkdir(parents=True)
+    (folder / "attachments" / "menu.png").write_bytes(b"\x89PNG fake png")
+    (tmp_path / "secret.jpg").write_bytes(b"not the project's")
+
+    def root(project: str) -> Any:
+        assert project == "acme-site"
+        return folder
+
+    monkeypatch.setattr(files, "_root", root)
+    return folder
+
+
+async def test_a_bluesky_picture_can_come_from_the_projects_folder(
+    project_folder: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ringkeeper import netpolicy  # noqa: PLC0415
+
+    fake = PictureApi()
+    before = vendor.transport
+    vendor.transport = httpx2.MockTransport(fake.handle)
+    vendor._exchanged.clear()  # pyright: ignore[reportPrivateUsage]
+
+    def any_url(url: str) -> str:
+        return url
+
+    monkeypatch.setattr(netpolicy, "check_url", any_url)
+    try:
+        v = vendor.VENDORS["bluesky"]
+        op = vendor.OPERATIONS["bluesky.create_post"][1]
+        body = {"text": "New menu", "images": [{"file": "attachments/menu.png", "alt": "Menu"}]}
+        await vendor.run(v, op, BLUESKY, body=body, project="acme-site")
+        uploads = [r for r in fake.requests if r.url.path.endswith("uploadBlob")]
+        assert [(u.content, u.headers["content-type"]) for u in uploads] == [
+            (b"\x89PNG fake png", "image/png")
+        ]
+        assert not [r for r in fake.requests if r.url.host == "pics.example"]
+        # A file that isn't there: refused, and nothing is posted.
+        posts = len([r for r in fake.requests if r.url.path.endswith("createRecord")])
+        with pytest.raises(ToolError, match=r"no file attachments/gone\.png"):
+            await vendor.run(v, op, BLUESKY, project="acme-site", body={
+                "text": "x", "images": [{"file": "attachments/gone.png"}]})  # fmt: skip
+        with pytest.raises(ToolError, match="needs a project"):
+            await vendor.run(v, op, BLUESKY, body=body)
+        assert len([r for r in fake.requests if r.url.path.endswith("createRecord")]) == posts
+    finally:
+        vendor.transport = before
+
+
+@pytest.mark.parametrize(
+    "name", ["../secret.jpg", "/etc/menu.jpg", "C:/Users/menu.jpg", "attachments/notes.txt", ""]
+)
+def test_a_picture_file_stays_inside_the_projects_folder(name: str) -> None:
+    shape = vendor.OPERATIONS["bluesky.create_post"][1].shape
+    assert shape is not None
+    with pytest.raises(ToolError):
+        shape({"text": "x", "images": [{"file": name, "url": ""}] if name else [{}]}, None)
+    photo = vendor.OPERATIONS["facebook.create_photo_post"][1].shape
+    assert photo is not None
+    if name:
+        with pytest.raises(ToolError):
+            photo({"file": name}, None)
+
+
+def test_a_link_out_of_the_folder_is_refused(project_folder: Any, tmp_path: Any) -> None:
+    link = project_folder / "attachments" / "outside.jpg"
+    try:
+        link.symlink_to(tmp_path / "secret.jpg")
+    except OSError:
+        pytest.skip("this computer can't make links")
+    with pytest.raises(ToolError, match=r"no file attachments/outside\.jpg"):
+        social._project_picture("acme-site", "attachments/outside.jpg", 1_000_000)  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_a_facebook_photo_can_come_from_the_projects_folder(project_folder: Any) -> None:
+    seen: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, json={"id": "photo-1", "post_id": "page_post-1"})
+
+    before = vendor.transport
+    vendor.transport = httpx2.MockTransport(handle)
+    try:
+        op = vendor.OPERATIONS["facebook.create_photo_post"][1]
+        assert op.before_send is not None
+        assert op.shape is not None
+        sent = op.shape({"file": "attachments/menu.png", "alt_text_custom": "Menu"}, None)
+        assert sent == {"file": "attachments/menu.png", "alt_text_custom": "Menu"}
+        client = httpx2.AsyncClient(base_url="https://graph.facebook.com/v23.0")
+        context = {"project": "acme-site", "token": {"access_token": "page-token"},
+                   "address": "/123/photos"}  # fmt: skip
+        answer = await op.before_send(client, sent, context)
+        assert answer == {social.ANSWERED: {"id": "photo-1", "post_id": "page_post-1"}}
+        (request,) = seen
+        assert request.url.path == "/v23.0/123/photos"
+        body = request.content
+        for part in (b"\x89PNG fake png", b'filename="menu.png"', b"page-token", b"Menu"):
+            assert part in body
+        # A photo by its address is sent as usual.
+        by_address = {"url": "https://pics.example/menu.jpg"}
+        assert await op.before_send(client, by_address, context) == by_address
+        # The unseen upload for a post with several takes a file too.
+        upload = vendor.OPERATIONS["facebook.upload_photo"][1]
+        assert upload.shape is not None
+        assert upload.shape({"file": "attachments/menu.png"}, None) == {
+            "file": "attachments/menu.png", "published": False, "temporary": True}  # fmt: skip
+        assert upload.before_send is not None
+    finally:
+        vendor.transport = before

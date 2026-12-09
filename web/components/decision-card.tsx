@@ -325,7 +325,9 @@ export function DecisionCard({ decision, onDone, inline = false }: { decision: D
       {decision.kind === "question" ? (
         <div className="mt-3 space-y-3">
           <Markdown text={String(payload.question ?? decision.summary)} />
-          {payload.client_cap ? (
+          {payload.tool_question ? (
+            <ToolQuestionAnswer asked={payload.tool_question as ToolQuestion} busy={busy === "answer"} onAnswer={(reply) => void answer(null, reply)} />
+          ) : payload.client_cap ? (
             <ClientCapAnswer cap={payload.client_cap as ClientCap} busy={busy === "answer"} onAnswer={(reply) => void answer(null, reply)} />
           ) : typeof payload.budget === "number" ? (
             <div className="flex flex-wrap gap-2">
@@ -464,6 +466,51 @@ interface ClientCap {
   name: string;
   used: number;
   cap: number;
+}
+
+type ToolField = { key: string; label: string; type: "string" | "number" | "integer" | "boolean"; hint: string; options: { value: string; label: string }[]; required: boolean };
+type ToolQuestion = { connection: string; fields: ToolField[]; url: string | null };
+
+/** A tool asking partway through a call: one box per thing it asks, or a page to open. The call
+ * waits for this; Decline tells the tool no. Checked again when it's sent. */
+function ToolQuestionAnswer({ asked, busy, onAnswer }: { asked: ToolQuestion; busy: boolean; onAnswer: (reply: string) => void }) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const set = (key: string, value: string) => setValues((v) => ({ ...v, [key]: value }));
+  const missing = asked.fields.some((f) => f.required && !(values[f.key] ?? "").trim());
+  return (
+    <div className="space-y-3">
+      {asked.fields.map((field) =>
+        field.options.length || field.type === "boolean" ? (
+          <Select
+            key={field.key}
+            label={`${field.label}${field.required ? "" : " (optional)"}`}
+            value={values[field.key] ?? ""}
+            onChange={(v) => set(field.key, v)}
+            options={[["", "Choose…"], ...(field.options.length ? field.options.map((o): [string, string] => [o.value, o.label]) : ([["yes", "Yes"], ["no", "No"]] as [string, string][]))]}
+            hint={field.hint || undefined}
+          />
+        ) : (
+          <Field
+            key={field.key}
+            label={`${field.label}${field.required ? "" : " (optional)"}`}
+            value={values[field.key] ?? ""}
+            onChange={(v) => set(field.key, v)}
+            inputMode={field.type === "string" ? undefined : field.type === "integer" ? "numeric" : "decimal"}
+            hint={field.hint || undefined}
+          />
+        ),
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button kind="primary" busy={busy} disabled={missing} onClick={() => onAnswer(asked.fields.length ? JSON.stringify(values) : "done")}>
+          {asked.fields.length ? "Answer" : "Done"}
+        </Button>
+        <Button kind="ghost" busy={busy} onClick={() => onAnswer("decline")}>
+          Decline
+        </Button>
+      </div>
+      <p className="text-xs text-muted">{asked.connection} is waiting for this. If it isn&apos;t answered in a few minutes, it&apos;s told you didn&apos;t answer.</p>
+    </div>
+  );
 }
 
 /** Over a client's monthly cap: run this task anyway, just this once; raise the cap (above

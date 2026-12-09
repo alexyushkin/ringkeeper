@@ -34,6 +34,10 @@ here once per client.
 - **Link to project…** on its card links it to any of the client's projects, and
   each project's Connections tab has **Link a connection**.
 - **Test connection** makes one read-only call and tells you what it found.
+- **Did connecting it work?** The first time you add a service, Ringkeeper asks. Either answer
+  opens an email to Ringkeeper's maker, for you to read and send: which service, how it
+  connects, what the test said, and the app's version, never the client's name. It isn't
+  asked again for that service.
 - **Narrow it** (on the client's page): limit a link to one base, repository,
   project or folder, so a project sees only that.
 

@@ -23,14 +23,18 @@ Left out on purpose:
 - Following, likes and blocks: nobody asked for them, and each reaches a real person.
 """
 
+import json
 import re
 from datetime import UTC, datetime
+from pathlib import PurePosixPath
 from typing import Any, cast
 
+import anyio.to_thread
 import httpx2
 
 from ringkeeper.adapters.base import ToolError
 from ringkeeper.adapters.vendor_spec import (
+    ANSWERED,
     JSON,
     Auth,
     Exchange,
@@ -114,9 +118,42 @@ PICTURE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
 MENTION = re.compile(r"(?<![\w@])@([a-zA-Z0-9][a-zA-Z0-9.-]{1,252}\.[a-zA-Z]{2,})")
 
 
+PICTURE_SUFFIXES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+                    ".webp": "image/webp", ".gif": "image/gif"}  # fmt: skip
+
+
+def _file_name(value: Any) -> str:
+    """A picture in the project's folder, by its path there (attachments/menu.jpg): checked for
+    its form before the post is held; read once it's approved (_project_picture)."""
+    name = str(value or "").strip().replace("\\", "/")
+    parts = [p for p in name.split("/") if p]
+    if not parts or name.startswith("/") or ":" in name or ".." in parts:
+        raise ToolError(
+            "a picture's file is its path in the project's folder, like attachments/menu.jpg"
+        )
+    if PurePosixPath(name).suffix.lower() not in PICTURE_SUFFIXES:
+        raise ToolError(f"{name} isn't a picture this takes: JPEG, PNG, WebP or GIF")
+    return "/".join(parts)
+
+
+def _project_picture(project: str | None, name: str, most: int) -> tuple[bytes, str]:
+    """A picture from the project's folder, read only inside it."""
+    from ringkeeper.adapters import files  # noqa: PLC0415 (it reaches the database)
+
+    if project is None:
+        raise ToolError("a picture from a file needs a project: this call has none")
+    root = files._root(project).resolve()  # pyright: ignore[reportPrivateUsage]
+    path = (root / name).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise ToolError(f"there's no file {name} in the project's folder")
+    if path.stat().st_size > most:
+        raise ToolError(f"{name} is over {most // 1_000_000} MB, which is too large here")
+    return path.read_bytes(), PICTURE_SUFFIXES[path.suffix.lower()]
+
+
 def _pictures(value: Any) -> list[JSON]:
-    """Up to 4 pictures, each a public https address with its alt text (what it shows, for
-    people who can't see it)."""
+    """Up to 4 pictures, each a public https address (url) or a file in the project's folder
+    (file), with its alt text (what it shows, for people who can't see it)."""
     if not value:
         return []
     if not isinstance(value, list):
@@ -128,10 +165,13 @@ def _pictures(value: Any) -> list[JSON]:
     for raw in items:
         item = cast(JSON, raw) if isinstance(raw, dict) else {}
         url, alt = str(item.get("url") or "").strip(), str(item.get("alt") or "").strip()
-        if not url.startswith("https://"):
-            raise ToolError("each picture needs its public https address, as url")
         if len(alt) > 2000:
             raise ToolError("a picture's alt text stops at 2,000 characters")
+        if item.get("file"):
+            found.append({"file": _file_name(item["file"]), "alt": alt})
+            continue
+        if not url.startswith("https://"):
+            raise ToolError("each picture needs its public https address (url) or its file")
         found.append({"url": url, "alt": alt})
     return found
 
@@ -160,7 +200,7 @@ async def _fetch_picture(url: str) -> tuple[bytes, str]:
     return response.content, kind
 
 
-async def _upload_pictures(client: Any, sent: JSON) -> JSON:
+async def _upload_pictures(client: Any, sent: JSON, context: JSON) -> JSON:
     """Once approved: each picture uploaded to Bluesky, and each @handle in the text linked to
     its account, so the post shows them. Its own client, with the same address and sign-in: the
     connection's sends the post itself."""
@@ -171,10 +211,10 @@ async def _upload_pictures(client: Any, sent: JSON) -> JSON:
         transport=vendor.transport,
     )  # fmt: skip
     async with own:
-        return await _uploaded(own, sent)
+        return await _uploaded(own, sent, cast(str | None, context.get("project")))
 
 
-async def _uploaded(client: httpx2.AsyncClient, sent: JSON) -> JSON:
+async def _uploaded(client: httpx2.AsyncClient, sent: JSON, project: str | None) -> JSON:
     sent = dict(sent)
     pictures = cast(list[JSON], sent.pop(PICTURES, None) or [])
     handles = cast(list[str], sent.pop(MENTIONS, None) or [])
@@ -182,7 +222,12 @@ async def _uploaded(client: httpx2.AsyncClient, sent: JSON) -> JSON:
     if pictures:
         images: list[JSON] = []
         for picture in pictures:
-            data, kind = await _fetch_picture(str(picture["url"]))
+            if picture.get("file"):
+                data, kind = await anyio.to_thread.run_sync(
+                    _project_picture, project, str(picture["file"]), MOST_PICTURE_BYTES
+                )
+            else:
+                data, kind = await _fetch_picture(str(picture["url"]))
             answer = await client.post(
                 "/com.atproto.repo.uploadBlob", content=data, headers={"Content-Type": kind}
             )
@@ -255,7 +300,8 @@ BLUESKY = Vendor(
               PUBLISHES, "text", "reply", "langs", "link_card", "images",
               only=("text", "reply", "langs", "link_card", "images"), shape=_bluesky_post,
               inject=("repo",), before_send=_upload_pictures,
-              hint='images: up to 4, each {"url": "https://...", "alt": "what it shows"}. An '
+              hint='images: up to 4, each {"url": "https://...", "alt": "what it shows"}, or '
+              '{"file": "attachments/menu.jpg", ...} for a picture in the project\'s folder. An '
               "@handle in the text links to that account."),
         final("delete_post", "POST", "/com.atproto.repo.deleteRecord", "Delete a post", DELETES,
               "rkey", only=("rkey",), shape=_bluesky_delete, inject=("repo",)),
@@ -314,11 +360,49 @@ def _page_post_why(args: JSON) -> str | None:
     return None if _not_published(body.get("published")) else PUBLISHES
 
 
-def _unseen_photo(body: JSON, _account: str | None) -> JSON:
-    """A photo for a post with several: uploaded, but not shown on the Page by itself."""
+def _one_photo(body: JSON, _account: str | None) -> JSON:
+    """A photo by its public address (url) or a file in the project's folder (file)."""
+    if body.get("file"):
+        return {**{k: v for k, v in body.items() if k != "url"}, "file": _file_name(body["file"])}
     if not str(body.get("url") or "").startswith("https://"):
-        raise ToolError("give the photo's public https address, as url")
-    return {**body, "published": False, "temporary": True}
+        raise ToolError("give the photo's public https address (url) or its file in the project")
+    return body
+
+
+def _unseen_photo(body: JSON, account: str | None) -> JSON:
+    """A photo for a post with several: uploaded, but not shown on the Page by itself."""
+    return {**_one_photo(body, account), "published": False, "temporary": True}
+
+
+MOST_FACEBOOK_PHOTO = 10_000_000  # Facebook's own limit on a photo
+
+
+async def _facebook_file(client: Any, sent: JSON, context: JSON) -> JSON:
+    """Once approved, a photo from the project's folder goes to Facebook as a file, with the rest
+    of the call; the answer is Facebook's. A photo by its address is sent as usual."""
+    if not sent.get("file"):
+        return sent
+    from ringkeeper.adapters import rest, vendor  # noqa: PLC0415
+
+    name = str(sent["file"])
+    data, kind = await anyio.to_thread.run_sync(
+        _project_picture, cast(str | None, context.get("project")), name, MOST_FACEBOOK_PHOTO
+    )
+    form = {k: v if isinstance(v, str) else json.dumps(v) for k, v in sent.items() if k != "file"}
+    form |= cast(dict[str, str], context.get("token") or {})
+    async with httpx2.AsyncClient(
+        base_url=client.base_url, timeout=rest.TIMEOUT, transport=vendor.transport
+    ) as own:
+        try:
+            answer = await own.post(
+                str(context["address"]), data=form,
+                files={"source": (PurePosixPath(name).name, data, kind)},
+            )  # fmt: skip
+        except httpx2.HTTPError as error:
+            raise ToolError(f"cannot reach Facebook: {type(error).__name__}") from None
+    if answer.status_code >= 300:
+        raise ToolError(f"Facebook didn't take the photo: {answer.text[:300]}")
+    return {ANSWERED: answer.json()}
 
 
 def _published(_body: JSON, _account: str | None) -> JSON:
@@ -381,12 +465,15 @@ FACEBOOK = Vendor(
               'goes out by itself. Several photos: upload_photo each, then attached_media '
               '[{"media_fbid": "<id>"}, ...] here.'),
         final("create_photo_post", "POST", "/{account}/photos", "Post one photo to the Page",
-              _page_post_why, *PHOTO_ITEM, only=PHOTO_ITEM,
-              hint="url: the photo's public address. alt_text_custom: what it shows, for people "
-              "who can't see it. published false or scheduled_publish_time as for create_post."),
+              _page_post_why, *PHOTO_ITEM, "file", only=(*PHOTO_ITEM, "file"), shape=_one_photo,
+              before_send=_facebook_file,
+              hint="url: the photo's public address, or file: its path in the project's folder "
+              "(attachments/menu.jpg). alt_text_custom: what it shows, for people who can't see "
+              "it. published false or scheduled_publish_time as for create_post."),
         held("upload_photo", "POST", "/{account}/photos",
-             "Upload a photo, unseen, for a post with several", "url", "alt_text_custom",
-             only=("url", "alt_text_custom"), shape=_unseen_photo,
+             "Upload a photo, unseen, for a post with several", "url", "file", "alt_text_custom",
+             only=("url", "file", "alt_text_custom"), shape=_unseen_photo,
+             before_send=_facebook_file,
              hint="Gives the photo's id for create_post's attached_media. Nobody sees it until "
              "that post goes out."),
         held("hide_comment", "POST", "/{comment_id}", "Hide a comment, or show it again",

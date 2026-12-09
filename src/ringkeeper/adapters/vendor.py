@@ -41,6 +41,7 @@ from ringkeeper.adapters.base import (
     read,
 )
 from ringkeeper.adapters.vendor_spec import (
+    ANSWERED,
     CONTENT,
     DRAFT,
     FINAL,
@@ -342,6 +343,7 @@ async def run(
     query: JSON | None = None,
     body: JSON | None = None,
     account: str | None = None,
+    project: str | None = None,
 ) -> JSON:
     account = account or cast(str | None, fields.get("default_account"))
     if op.answer is not None:
@@ -356,13 +358,7 @@ async def run(
         if errors := answer.get("errors"):
             raise ToolError(f"{vendor.name} said: {json.dumps(errors)[:500]}")
         return cast(JSON, answer.get("data") or {})
-    sent = _checked_body(op, body)
-    if op.shape is not None:
-        sent = op.shape(sent or {}, account)
-    if op.inject:
-        sent = {**(sent or {}), **{k: fields[k] for k in op.inject}}
-    if op.before_send is not None:
-        sent = await op.before_send(client, sent or {})
+    sent = _shaped(op, fields, body, account)
     # A query written in the operation's path is part of what it does (operation=void), so
     # it's sent, and the call's own values can't change it.
     address, _, fixed = _address(op, path or {}, account).partition("?")
@@ -375,6 +371,11 @@ async def run(
     used = vendor.meter(op, values, sent) if vendor.meter else 0
     try:
         token = _token_for(vendor, fields, account)
+        if op.before_send is not None:
+            context = {"project": project, "token": token, "address": address}
+            sent = await op.before_send(client, sent or {}, context)
+            if ANSWERED in sent:
+                return cast(JSON, sent[ANSWERED])
         answer = await _send(vendor, op, client, address, values, sent, token)
         if op.download:
             content = _client(vendor, fields, account)
@@ -384,6 +385,16 @@ async def run(
     finally:
         if used:
             await _metered(fields, used)
+
+
+def _shaped(op: Op, fields: JSON, body: JSON | None, account: str | None) -> JSON | None:
+    """What's sent, in the operation's own form, with what it always carries (Bluesky's repo)."""
+    sent = _checked_body(op, body)
+    if op.shape is not None:
+        sent = op.shape(sent or {}, account)
+    if op.inject:
+        sent = {**(sent or {}), **{k: fields[k] for k in op.inject}}
+    return sent
 
 
 async def _download(vendor: Vendor, client: httpx2.AsyncClient, address: str, meta: JSON) -> bytes:
@@ -526,7 +537,7 @@ async def _call_operation(
         values = op.prepare(values, local)
     if op.confirm is not None:
         await op.confirm(_reader(vendor, fields, account), path or {}, body or {}, account)
-    answer = await run(vendor, op, fields, path, values, body, account)
+    answer = await run(vendor, op, fields, path, values, body, account, target.project)
     if op.after is None:
         return answer  # a long one is read in parts: services.continuations
     made = op.after(answer, local | {PROJECT: target.project})

@@ -15,8 +15,9 @@ Add one connection per account. It's free, and there's no review.
   thread, notifications, and search.
 - **Post:** a post or a reply, with up to 4 pictures (each with its alt text, what it shows for
   people who can't see it) or a link card. Links in the text become real links, and an
-  @handle links to that account, by themselves. A picture comes from its public address
-  (JPEG, PNG, WebP or GIF, up to 1 MB), and it's uploaded only once you've approved the post.
+  @handle links to that account, by themselves. A picture comes from its public address or
+  from a file in the project's folder, such as one you attached to the task (JPEG, PNG, WebP
+  or GIF, up to 1 MB), and it's uploaded only once you've approved the post.
 - **Delete:** a post.
 
 Video isn't available yet, and neither are direct messages.

@@ -31,13 +31,14 @@ tools at length). What a call to one of the server's tools needs (see `rule`):
 import json
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, cast
 from urllib.parse import urlsplit
 
 from fastmcp import Client
+from fastmcp.client.elicitation import ElicitResult
 from fastmcp.client.transports import (
     ClientTransport,
     SSETransport,
@@ -181,8 +182,24 @@ def _transport(target: Target) -> ClientTransport:
     )  # fmt: skip
 
 
+def _asker(target: Target) -> Callable[..., Awaitable[Any]]:
+    """A server's question partway through a call, put to the owner (services.tool_questions);
+    the call waits for the answer."""
+
+    async def asked(message: str, _type: Any, params: Any, _context: Any) -> ElicitResult[Any]:
+        from ringkeeper.services import tool_questions  # noqa: PLC0415 (it reaches the database)
+
+        schema = cast(JSON | None, getattr(params, "requested_schema", None))
+        url = cast(str | None, getattr(params, "url", None))
+        title = str(target.config.get("title") or target.name)
+        outcome = await tool_questions.ask(title, target.project, message, schema, url)
+        return ElicitResult(action=outcome.action, content=outcome.content)  # pyright: ignore[reportArgumentType]
+
+    return asked
+
+
 def _client(target: Target) -> Client[Any]:
-    return Client(_transport(target), timeout=TIMEOUT_SECONDS)
+    return Client(_transport(target), timeout=TIMEOUT_SECONDS, elicitation_handler=_asker(target))
 
 
 # What a call to one of the server's tools needs.

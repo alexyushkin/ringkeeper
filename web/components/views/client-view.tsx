@@ -7,6 +7,7 @@ import { useState } from "react";
 import { LibraryCard, NoProjects, useLibrary } from "@/components/connection-library";
 import { Catalog } from "@/components/catalog";
 import { ConnectionAdded } from "@/components/connection-added";
+import { NewClientLikeThis, ToolsToAdd } from "@/components/like-client";
 import { connectionTitle } from "@/components/connection-form";
 import { ProjectForm } from "@/components/forms";
 import { ClientMonth, MonthlyCap, money } from "@/components/client-month";
@@ -26,11 +27,15 @@ export function ClientView({ name }: { name: string }) {
   const client = scope.clients.find((c) => sameClient(c.slug, name));
   const tasks = useTaskSummary({ client: name });
   const [adding, setAdding] = useState(false);
+  const [start, setStart] = useState<string | undefined>(undefined); // a tool from "Same tools as"
   const [added, setAdded] = useState<string | null>(null);
+  const [addedCount, setAddedCount] = useState(0); // the tools-to-add list ticks off what's added
 
   function done(connection: string) {
     setAdded(connection);
     setAdding(false);
+    setStart(undefined);
+    setAddedCount((n) => n + 1);
     library.reload();
   }
 
@@ -71,6 +76,15 @@ export function ClientView({ name }: { name: string }) {
           <p className="text-sm text-muted">
             {display}&apos;s services. Connect each one once, then link it to any of {display}&apos;s projects; a link can be narrowed to one database, base or project. Other clients&apos; projects can&apos;t use these.
           </p>
+          <ToolsToAdd
+            key={addedCount}
+            slug={name}
+            onAdd={(key) => {
+              setAdded(null);
+              setStart(key);
+              setAdding(true);
+            }}
+          />
           {library.error ? <Alert>{library.error}</Alert> : null}
           {library.loading && !library.connections.length ? <Loading /> : null}
           {!library.loading && !library.projects.length ? <NoProjects client={name} /> : null}
@@ -114,8 +128,14 @@ export function ClientView({ name }: { name: string }) {
           ) : adding ? (
             <div className="space-y-4 rounded-xl border border-line p-3">
               <h3 className="font-medium">Connect a service for {display}</h3>
-              <Catalog client={name} kind="client" onAdded={done} />
-              <Button kind="ghost" onClick={() => setAdding(false)}>
+              <Catalog key={start ?? ""} client={name} kind="client" onAdded={done} start={start} />
+              <Button
+                kind="ghost"
+                onClick={() => {
+                  setAdding(false);
+                  setStart(undefined);
+                }}
+              >
                 Cancel
               </Button>
             </div>
@@ -151,6 +171,9 @@ export function ClientView({ name }: { name: string }) {
           </Section>
           <Section id="monthly-cap" title="Monthly cap" summary={client?.cap_usd ? money(client.cap_usd) : "none"} defaultOpen={false}>
             <MonthlyCap slug={name} name={display} cap={client?.cap_usd ?? null} onSaved={scope.reloadClients} />
+          </Section>
+          <Section id="like-this" title="New client like this" summary={`same tools as ${display}`} defaultOpen={false}>
+            <NewClientLikeThis slug={name} name={display} onMade={scope.reloadClients} />
           </Section>
           <Section id="client-name" title="Name" summary={display} defaultOpen={false}>
             <ClientSettings slug={name} name={display} hasWork={Boolean(library.projects.length || library.connections.length)} />

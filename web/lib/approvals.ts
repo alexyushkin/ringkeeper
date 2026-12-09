@@ -95,3 +95,38 @@ export function waitingLabel(kinds: string[]): string {
 export function inOrder<T extends { created_at: string }>(items: T[]): T[] {
   return [...items].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 }
+
+// One post going to several accounts: each account's post waits on its own (each is its own
+// connection, and each card shows exactly what goes out there), and Approvals puts them
+// together under one "Approve all". Posts belong together when they're for the same client and
+// from the same task, or, from an AI app, asked for within a few minutes of each other.
+export const POSTS = new Set(["bluesky.create_post", "facebook.create_post", "facebook.create_photo_post", "facebook.publish_post", "instagram.publish_post", "threads.publish_post"]);
+const TOGETHER_MS = 5 * 60_000;
+
+type Held = { id: string; kind: string; client?: string | null; task_id?: string | null; instance?: string | null; args?: Record<string, unknown> | null; created_at: string; payload?: Record<string, unknown> | null };
+
+export function isPost(decision: Held): boolean {
+  return decision.kind === "approve" && typeof decision.args?.operation === "string" && POSTS.has(decision.args.operation);
+}
+
+/** The posts in a group that need their connection's name typed (as each one's own card does). */
+export function toType<T extends Held>(group: T[]): T[] {
+  return group.filter((d) => typeof d.payload?.destructive === "string");
+}
+
+/** Each group of posts that go out together (two or more), oldest first, by its first post's id. */
+export function postGroups<T extends Held>(decisions: T[]): Map<string, T[]> {
+  const posts = decisions.filter(isPost).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const groups: T[][] = [];
+  for (const post of posts) {
+    const group = groups.find((g) => {
+      const last = g[g.length - 1] as T;
+      if ((last.client ?? "") !== (post.client ?? "")) return false;
+      if (last.task_id || post.task_id) return last.task_id === post.task_id;
+      return Date.parse(post.created_at) - Date.parse(last.created_at) <= TOGETHER_MS;
+    });
+    if (group) group.push(post);
+    else groups.push([post]);
+  }
+  return new Map(groups.filter((g) => g.length > 1).map((g) => [(g[0] as T).id, g]));
+}

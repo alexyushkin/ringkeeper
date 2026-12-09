@@ -3,6 +3,24 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
+## 0.1.0-beta.56 (2026-12-09)
+
+- **One post for several accounts.** When a task or an AI app posts the same thing to several of
+  a client's accounts, Approvals puts the posts together under **Post to all**. Each card still
+  shows exactly what goes out on that account, and a post that needs its connection's name typed
+  still asks for it.
+- **Pictures from the project's folder.** A Bluesky or Facebook post can use a picture from the
+  project's folder, such as one attached to the task, as well as one from a web address.
+- **A tool can ask you something mid-call.** Some services' tools stop partway through to ask
+  (which account, a code, "delete all 40?"). The question shows in Approvals as a short form;
+  your answer goes back to the tool, and Decline or no answer within about four minutes tells it
+  no.
+- **New client like this.** A client's Settings tab can start a new client set up the same way:
+  Look only and the AI apps setting are copied, and its tools are listed to add. Each tool is
+  added with the new client's own key and then gets the same settings.
+- **Did it work?** The first time you add a service, Ringkeeper asks whether it worked. Either
+  answer opens an email for you to read and send, without the client's name.
+
 ## 0.1.0-beta.55 (2026-12-08)
 
 - **Pictures on Bluesky.** A Bluesky post can now have up to 4 pictures, each with its alt text,

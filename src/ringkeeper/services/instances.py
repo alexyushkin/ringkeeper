@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, object_session, selectinload
 from ringkeeper.errors import AlreadyExistsError, NotFoundError, RuleViolationError
 from ringkeeper.models import Env, Instance, InstanceType, Project, ProjectInstance
 from ringkeeper.schemas import InstanceIn
-from ringkeeper.services import clients, titles
+from ringkeeper.services import clients, like_client, titles
 from ringkeeper.wording import service
 
 # The owner shown for a shared tool: yours, not a client's (Instance.shared decides).
@@ -197,6 +197,7 @@ def create_instance(session: Session, data: InstanceIn) -> Instance:
     instance = Instance(**data.model_dump(), bindings=[])
     session.add(instance)
     session.flush()
+    like_client.copy_settings(session, instance)
     _tell_apart(instance)
     if instance.all_projects:
         link_everywhere(session, instance)

@@ -186,7 +186,7 @@ export interface ConnectionData {
 
 export { ConnectionForm, SERVICES } from "@/components/connection-form";
 
-export function TestButton({ name, onDone }: { name: string; onDone?: (ok: boolean) => void }) {
+export function TestButton({ name, onDone }: { name: string; onDone?: (ok: boolean, message: string) => void }) {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   async function run() {
@@ -194,9 +194,11 @@ export function TestButton({ name, onDone }: { name: string; onDone?: (ok: boole
     try {
       const outcome = await api<{ ok: boolean; message: string }>(`connections/${name}/test`, { method: "POST" });
       setResult(outcome);
-      onDone?.(outcome.ok);
+      onDone?.(outcome.ok, outcome.message);
     } catch (err) {
-      setResult({ ok: false, message: err instanceof Error ? err.message : String(err) });
+      const message = err instanceof Error ? err.message : String(err);
+      setResult({ ok: false, message });
+      onDone?.(false, message);
     } finally {
       setBusy(false);
     }

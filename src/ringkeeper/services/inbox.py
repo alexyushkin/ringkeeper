@@ -61,6 +61,7 @@ from ringkeeper.services import (
     tasks,
     threads,
     titles,
+    tool_questions,
     web_access,
 )
 from ringkeeper.services.architect import MAX_REVIEWS
@@ -479,9 +480,14 @@ def _answer_question(
     if not reply:
         raise RuleViolationError("Type an answer first.")
     answer = Answer(text=reply, voice=answer.voice)
+    payload = decision.payload or {}
+    if tool_questions.MARK in payload:
+        # A tool waiting mid-call: it reads the answer itself (services.tool_questions).
+        tool_questions.answer_of(payload, reply)  # one that doesn't fit the form is refused
+        _close(decision, DecisionStatus.ANSWERED, by, via, answer)
+        return
     _close(decision, DecisionStatus.ANSWERED, by, via, answer)
     task = _task_of(session, decision)
-    payload = decision.payload or {}
     if payload.get("budget"):
         _answer_cap(session, settings, task, payload, reply, by)
         return

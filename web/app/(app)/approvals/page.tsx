@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 
 import { useConnectionTitles } from "@/components/connection-form";
 import { DecisionCard, type Decision } from "@/components/decision-card";
-import { Alert, Button, Details, Empty, Loading, PageHeader, Select, timeUntil } from "@/components/ui";
+import { Alert, Button, Details, Empty, Field, Loading, PageHeader, Select, timeUntil } from "@/components/ui";
 import { LoadMore } from "@/components/tidy";
 import { api, useApi, useLive, usePaged } from "@/lib/client/api";
 import { ScopeNote } from "@/components/scope-switcher";
 import { place, projectName, useScope } from "@/lib/client/scope";
+import { postGroups, toType } from "@/lib/approvals";
 
 /** Every action waiting for your OK, across conversations, in full: the SQL, the plan,
  * more money for a task. Questions ("which project?", a worker asking something) are
@@ -80,11 +81,11 @@ export default function ApprovalsPage() {
     if (currentId) document.querySelector(`[data-decision="${currentId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [currentId]);
 
-  async function approveAll(group: Decision[]) {
+  async function approveAll(group: Decision[], typed: Record<string, string> = {}) {
     setError(null);
     try {
       for (const decision of group) {
-        await api(`decisions/${decision.id}/answer`, { json: { choice: "approve", text: null, confirm: null, by: "owner" } });
+        await api(`decisions/${decision.id}/answer`, { json: { choice: "approve", text: null, confirm: typed[decision.id] ?? null, by: "owner" } });
       }
       decisions.reload();
     } catch (err) {
@@ -93,9 +94,12 @@ export default function ApprovalsPage() {
     }
   }
 
+  // One post going to several accounts: approved together, each card still shows its own post.
+  const posts = postGroups(ordered);
+  const inPosts = new Set([...posts.values()].flat().map((d) => d.id));
   const groups = new Map<string, Decision[]>();
   for (const decision of ordered) {
-    if (decision.kind === "approve" && decision.task_id) groups.set(sameAction(decision), [...(groups.get(sameAction(decision)) ?? []), decision]);
+    if (decision.kind === "approve" && decision.task_id && !inPosts.has(decision.id)) groups.set(sameAction(decision), [...(groups.get(sameAction(decision)) ?? []), decision]);
   }
 
   return (
@@ -127,11 +131,13 @@ export default function ApprovalsPage() {
       {count > 1 ? <p className="mb-2 hidden text-xs text-muted md:block">Keys: J next · K previous · A approve · D deny</p> : null}
       <div className="space-y-4">
         {ordered.map((decision) => {
-          const group = groups.get(sameAction(decision)) ?? [];
+          const group = inPosts.has(decision.id) ? [] : (groups.get(sameAction(decision)) ?? []);
           const first = group[0]?.id === decision.id;
           const typed = typeof decision.payload?.destructive === "string";
+          const post = posts.get(decision.id); // the first of a post going to several accounts
           return (
             <div key={decision.id} data-decision={decision.id} className={`space-y-2 rounded-2xl ${decision.id === currentId && count > 1 ? "ring-2 ring-accent" : ""}`}>
+              {post ? <PostToAll post={post} title={title} onApprove={(typed) => void approveAll(post, typed)} /> : null}
               {first && group.length > 1 && !typed ? (
                 <Button onClick={() => void approveAll(group)}>Approve all {group.length} like this</Button>
               ) : null}
@@ -154,5 +160,31 @@ export default function ApprovalsPage() {
         </div>
       ) : null}
     </>
+  );
+}
+
+/** One post going to several accounts: one button for all of them. A post that needs its
+ * connection's name typed still does, here: one box each, as on its own card. */
+function PostToAll({ post, title, onApprove }: { post: Decision[]; title: (name: string) => string; onApprove: (typed: Record<string, string>) => void }) {
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const named = toType(post);
+  const ready = named.every((d) => (typed[d.id] ?? "").trim() === d.instance);
+  return (
+    <div className="space-y-2 rounded-xl bg-sunken p-3">
+      <p className="text-sm">
+        <strong>One post, {post.length} accounts:</strong> {post.map((d) => title(d.instance ?? "")).join(", ")}. Each card below shows exactly what goes out there.
+      </p>
+      {named.map((d) => (
+        <Field
+          key={d.id}
+          label={`Type ${d.instance} to post on ${title(d.instance ?? "")}`}
+          value={typed[d.id] ?? ""}
+          onChange={(v) => setTyped((t) => ({ ...t, [d.id]: v }))}
+        />
+      ))}
+      <Button kind="primary" disabled={!ready} onClick={() => onApprove(Object.fromEntries(named.map((d) => [d.id, (typed[d.id] ?? "").trim()])))}>
+        Post to all {post.length}
+      </Button>
+    </div>
   );
 }

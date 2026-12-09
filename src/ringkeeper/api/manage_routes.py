@@ -68,6 +68,7 @@ from ringkeeper.services import (
     connection_export,
     google_oauth,
     instances,
+    like_client,
     local_servers,
     mcp_tools,
     model_list,
@@ -689,6 +690,48 @@ def archive_client(slug: str, data: OnIn, session: WriteSessionDep) -> ClientOut
     said = f"archived {client.name}" if data.on else f"brought back {client.name}"
     admin_audit.record(session, "client.archive", said, by=OWNER)
     return _client_out(session, client.slug)
+
+
+class ToAddOut(BaseModel):
+    start: str  # what Browse connectors opens for it (?service=)
+    title: str
+    kind: str
+    added: bool
+
+
+class LikeOut(BaseModel):
+    like: str  # the client's name it was made like
+    tools: list[ToAddOut]
+
+
+@router.post("/clients/{slug}/like-this")
+def new_client_like_this(slug: str, data: ClientIn, session: WriteSessionDep) -> ClientOut:
+    """A new client with this one's switches; its tools are listed to add, each with the new
+    client's own key, and get this one's settings as they're added."""
+    try:
+        client = like_client.create(session, slug, data.name)
+    except RuleViolationError as error:
+        raise HTTPException(422, detail=str(error)) from None
+    source = clients.get(session, slug)
+    said = f"started {client.name} like {source.name}"
+    admin_audit.record(session, "client.like_this", said, by=OWNER)
+    return _client_out(session, client.slug)
+
+
+@router.get("/clients/{slug}/to-add")
+def tools_to_add(slug: str, session: SessionDep) -> LikeOut | None:
+    """For a client made like another: that client's tools, and which are added yet."""
+    found = like_client.to_add(session, slug)
+    if found is None:
+        return None
+    like, tools = found
+    return LikeOut(like=like, tools=[ToAddOut(**t.__dict__) for t in tools])
+
+
+@router.delete("/clients/{slug}/to-add")
+def put_away_tools_to_add(slug: str, session: WriteSessionDep) -> None:
+    """The list of tools to add is done with."""
+    like_client.done(session, slug)
 
 
 @router.put("/clients/{slug}/default-project")
