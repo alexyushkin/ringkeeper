@@ -13,11 +13,13 @@ Add one connection per account. It's free, and there's no review.
 
 - **Read:** profiles, an account's posts with their likes, reposts and replies, a post's
   thread, notifications, and search.
-- **Post:** a post or a reply, with a link card if you want one. Links in the text become real
-  links by themselves.
+- **Post:** a post or a reply, with up to 4 pictures (each with its alt text, what it shows for
+  people who can't see it) or a link card. Links in the text become real links, and an
+  @handle links to that account, by themselves. A picture comes from its public address
+  (JPEG, PNG, WebP or GIF, up to 1 MB), and it's uploaded only once you've approved the post.
 - **Delete:** a post.
 
-Pictures and video aren't available yet, and neither are direct messages.
+Video isn't available yet, and neither are direct messages.
 
 ## What's held
 

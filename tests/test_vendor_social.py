@@ -471,3 +471,114 @@ def test_a_read_classifies_as_a_read() -> None:
     args = {"operation": "facebook.list_posts", "account": "111"}
     assert vendor.call_operation.classify is not None
     assert vendor.call_operation.classify(target(META), args) is ToolKind.READ
+
+
+# --- Pictures, alt text and mentions (as Ringkeeper Connect's Social has them) ---
+
+
+class PictureApi(Api):
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        path = request.url.path
+        if path.endswith("createSession"):
+            return httpx2.Response(200, json={"accessJwt": "bsky-session"})
+        if request.url.host == "pics.example":
+            kind = "text/html" if path.endswith(".html") else "image/jpeg"
+            return httpx2.Response(
+                200, content=b"\xff\xd8 fake jpeg", headers={"content-type": kind}
+            )
+        if path.endswith("uploadBlob"):
+            return httpx2.Response(
+                200,
+                json={
+                    "blob": {
+                        "$type": "blob",
+                        "ref": {"$link": "bafy1"},
+                        "mimeType": "image/jpeg",
+                        "size": 11,
+                    }
+                },
+            )
+        if path.endswith("resolveHandle"):
+            if request.url.params["handle"] == "ann.bsky.social":
+                return httpx2.Response(200, json={"did": "did:plc:ann"})
+            return httpx2.Response(400, json={"error": "InvalidRequest"})
+        return httpx2.Response(200, json={"uri": "at://made"})
+
+
+async def test_a_bluesky_post_uploads_its_pictures_and_links_mentions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ringkeeper import netpolicy  # noqa: PLC0415
+
+    fake = PictureApi()
+    before = vendor.transport
+    vendor.transport = httpx2.MockTransport(fake.handle)
+    vendor._exchanged.clear()  # pyright: ignore[reportPrivateUsage]
+
+    def any_url(url: str) -> str:
+        return url
+
+    monkeypatch.setattr(netpolicy, "check_url", any_url)
+    try:
+        v = vendor.VENDORS["bluesky"]
+        op = vendor.OPERATIONS["bluesky.create_post"][1]
+        text = "New menu! Thanks @ann.bsky.social and @nobody.example"
+        pictures = [{"url": "https://pics.example/menu.jpg", "alt": "The winter menu"}]
+        await vendor.run(v, op, BLUESKY, body={"text": text, "images": pictures})
+        uploads = [r for r in fake.requests if r.url.path.endswith("uploadBlob")]
+        assert len(uploads) == 1
+        assert uploads[0].headers["content-type"] == "image/jpeg"
+        assert uploads[0].content == b"\xff\xd8 fake jpeg"
+        sent = json.loads(fake.last.content)
+        assert "pictures_to_upload" not in sent
+        assert sent["record"]["embed"] == {
+            "$type": "app.bsky.embed.images",
+            "images": [{"alt": "The winter menu", "image": {
+                "$type": "blob", "ref": {"$link": "bafy1"}, "mimeType": "image/jpeg", "size": 11}}],
+        }  # fmt: skip
+        mention = [f for f in sent["record"]["facets"]
+                   if f["features"][0]["$type"].endswith("#mention")]  # fmt: skip
+        assert [m["features"][0]["did"] for m in mention] == ["did:plc:ann"]
+        start = len(text[: text.index("@ann")].encode())
+        assert mention[0]["index"] == {
+            "byteStart": start,
+            "byteEnd": start + len("@ann.bsky.social"),
+        }
+        # Not a picture: refused, and nothing is posted.
+        before_posts = len([r for r in fake.requests if r.url.path.endswith("createRecord")])
+        with pytest.raises(ToolError, match="isn't a JPEG, PNG, WebP or GIF"):
+            await vendor.run(v, op, BLUESKY, body={"text": "x", "images": [
+                {"url": "https://pics.example/page.html", "alt": ""}]})  # fmt: skip
+        after_posts = len([r for r in fake.requests if r.url.path.endswith("createRecord")])
+        assert after_posts == before_posts
+    finally:
+        vendor.transport = before
+
+
+def test_bluesky_pictures_are_checked_before_the_post_is_held() -> None:
+    shape = vendor.OPERATIONS["bluesky.create_post"][1].shape
+    assert shape is not None
+    with pytest.raises(ToolError, match="at most 4 pictures"):
+        shape({"text": "x", "images": [{"url": "https://a.example/1.jpg"}] * 5}, None)
+    with pytest.raises(ToolError, match="public https address"):
+        shape({"text": "x", "images": [{"url": "http://a.example/1.jpg"}]}, None)
+    with pytest.raises(ToolError, match="pictures or a link card, not both"):
+        shape({"text": "x", "images": [{"url": "https://a.example/1.jpg"}],
+               "link_card": {"uri": "https://b.example"}}, None)  # fmt: skip
+
+
+def test_alt_text_and_photo_posts_on_meta() -> None:
+    assert "alt_text" in vendor.OPERATIONS["instagram.prepare_post"][1].only
+    assert "alt_text" in vendor.OPERATIONS["threads.prepare_post"][1].only
+    photo = vendor.OPERATIONS["facebook.create_photo_post"][1]
+    assert (photo.level, photo.path) == (FINAL, "/{account}/photos")
+    assert "alt_text_custom" in photo.only
+    upload = vendor.OPERATIONS["facebook.upload_photo"][1]
+    assert upload.level == HELD  # nobody sees it until the post with it goes out
+    assert upload.shape is not None
+    assert upload.shape({"url": "https://a.example/1.jpg"}, None) == {
+        "url": "https://a.example/1.jpg", "published": False, "temporary": True,
+    }  # fmt: skip
+    assert "attached_media" in vendor.OPERATIONS["facebook.create_post"][1].only
+    assert READ  # (the levels used above)

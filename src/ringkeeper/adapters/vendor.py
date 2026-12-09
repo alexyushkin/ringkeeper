@@ -361,6 +361,8 @@ async def run(
         sent = op.shape(sent or {}, account)
     if op.inject:
         sent = {**(sent or {}), **{k: fields[k] for k in op.inject}}
+    if op.before_send is not None:
+        sent = await op.before_send(client, sent or {})
     # A query written in the operation's path is part of what it does (operation=void), so
     # it's sent, and the call's own values can't change it.
     address, _, fixed = _address(op, path or {}, account).partition("?")

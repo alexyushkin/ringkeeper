@@ -28,6 +28,9 @@ JSON = dict[str, Any]
 Reader = Callable[[str, JSON, JSON | None], Awaitable[JSON]]
 # A check before a change runs: (how to read, the call's path values, its body, its account).
 Confirm = Callable[[Reader, JSON, JSON, str | None], Awaitable[None]]
+# Work done once approved, just before the call is sent, with the connection's own client: what's
+# sent then (Bluesky's pictures are uploaded first, and the post points at them).
+BeforeSend = Callable[[Any, JSON], Awaitable[JSON]]
 # The vendor's own names for what a card shows, when the call only has IDs: `who`, `which`.
 Namer = Callable[[Reader, JSON, JSON, str | None], Awaitable[JSON]]
 READ, DRAFT, HELD, FINAL = "read", "draft", "held", "final"
@@ -122,6 +125,7 @@ class Op:
     # takes the saved thing's id.
     remove: str = ""
     remove_key: str = ""
+    before_send: BeforeSend | None = None
 
 
 def reads(
@@ -199,10 +203,12 @@ def final(
     hint: str = "",
     declares: str = "",
     names: Namer | None = None,
+    before_send: BeforeSend | None = None,
 ) -> Op:
     return Op(
         name, method, path, says, FINAL, why, params=params, only=only, undo=undo, money=money,
         shape=shape, confirm=confirm, inject=inject, hint=hint, declares=declares, names=names,
+        before_send=before_send,
     )  # fmt: skip
 
 

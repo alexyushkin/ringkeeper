@@ -31,13 +31,14 @@ by itself. Open the app's **Dashboard**, select the use case, click **Customize*
 | | Facebook Pages | Instagram | Threads |
 |---|---|---|---|
 | Read | Posts, scheduled posts, comments, insights | Posts, comments, insights, posts left today | Posts, replies, insights, posts left today |
-| Prepare | Scheduled or unpublished posts | A post, kept unseen for a day | A post or reply, kept unseen |
-| Publish | Posts, comments and replies | Posts and replies | Posts and replies |
+| Prepare | Scheduled or unpublished posts, photos for a post with several | A post or carousel, kept unseen for a day | A post, reply or carousel, kept unseen |
+| Publish | Posts (with one photo or several), comments and replies | Posts and replies | Posts and replies |
 | Hide | Comments | Comments | Replies |
 | Delete | Posts and comments | Posts and comments | Posts |
 
-Instagram and Threads fetch pictures and video from a public address. Instagram pictures must be
-JPEG. Neither can schedule through this API, so Facebook Pages are the only ones here that do.
+Pictures and video come from a public address, and each picture can have its alt text (what it
+shows, for people who can't see it). Instagram pictures must be JPEG. A Facebook post with
+several photos uploads each one unseen first, then posts them together. Neither can schedule through this API, so Facebook Pages are the only ones here that do.
 Direct messages aren't available yet.
 
 ## What's held

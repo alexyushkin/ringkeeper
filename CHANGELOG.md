@@ -3,6 +3,15 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
+## 0.1.0-beta.55 (2026-12-08)
+
+- **Pictures on Bluesky.** A Bluesky post can now have up to 4 pictures, each with its alt text,
+  and an @handle in the text links to that account. Pictures are uploaded only once you've
+  approved the post.
+- **Alt text and more pictures on Meta.** Instagram and Threads posts take alt text for each
+  picture, and both can post carousels. Facebook Pages can post a photo with its alt text, or
+  several photos in one post.
+
 ## 0.1.0-beta.54 (2026-12-08)
 
 - **Turn a tool off, or a whole connection.** Each tool of a connection can be set to **Off: not
