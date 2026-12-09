@@ -85,6 +85,9 @@ from ringkeeper.vault import Vault, VaultError
 logger = logging.getLogger(__name__)
 
 
+OFF_KEY = "off"  # in a connection's config: kept, but nothing may use it
+
+
 class RefusalError(RingkeeperError):
     """A policy refusal. `str()` is for the agent; `reason` is for the audit log."""
 
@@ -115,12 +118,13 @@ async def _db[T](fn: Callable[[Session], T]) -> T:
 
 
 def _usable(project: Project) -> list[ProjectInstance]:
-    """The project's links, without any to another client's connection or one that holds
-    notes (both refused anyway)."""
+    """The project's links, without any to another client's connection, one that holds notes
+    or one that's turned off (all refused anyway)."""
     return [
         b for b in project.bindings
         if not bindings.crosses_clients(project, b.instance)
         and not instances.notes_only(b.instance)
+        and not (b.instance.config or {}).get(OFF_KEY)
     ]  # fmt: skip
 
 
@@ -213,6 +217,12 @@ def authorize(session: Session, call: ToolCall, spec: ToolSpec) -> Authorized:
             f"instance '{name}' isn't one of the {agent.name} agent's connections. It can "
             f"use: {', '.join(agent.connections) or 'none'}",
             f"instance '{name}' is not one of agent '{agent.name}''s connections",
+        )
+    if (instance.config or {}).get(OFF_KEY):
+        raise RefusalError(
+            f"connection '{name}' is turned off in Ringkeeper, so nothing was run. The owner can "
+            "turn it back on under Connections",
+            f"instance '{name}' is turned off",
         )
     if instance.type != call.service:
         raise RefusalError(

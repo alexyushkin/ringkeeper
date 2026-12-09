@@ -10,7 +10,7 @@ Bringing it in makes each client (and a project for one that has none here), eac
 as an MCP connection of that client linked to its projects, and each tool for every client as
 a shared tool for all projects. A client's connection starts as Production: its changes wait
 for approval. What can't come over is listed with why: a sign-in made in Connect (sign in again
-here), a server that needs a program this computer doesn't have, an SSE server.
+here), a server that needs a program this computer doesn't have.
 
 Connect's own Email (IMAP) tool runs a program only Connect has, so it comes over as a Mailbox
 connection instead, set to Drafts only: in Connect it can't send, and it shouldn't start to
@@ -59,6 +59,15 @@ SOURCE = "ringkeeper-connect"
 MOST_BYTES = 20_000_000
 JSON = dict[str, Any]
 CONNECT_TOOLS = "ringkeeper-tools"  # Connect's own built-in tools, a program only it has
+# Connect's own tools Ringkeeper has its own of: sign in to these here instead.
+OWN_TILES = {
+    "google": "a Google account (Connectors > Google account)",
+    "microsoft": "a Microsoft account (Connectors > Microsoft 365)",
+    "meta-ads": "Meta Ads (Connectors > Meta Ads)",
+    "social": "Facebook, Instagram, Threads or Bluesky (Connectors > Social)",
+}
+# Connect's own apps, by its vendor name: where they go under Developer apps here.
+APP_PROVIDERS = {"microsoft": "microsoft", "meta": "meta", "hubspot": "hubspot", "asana": "asana"}
 OFF = {"off", "no", "false", "0"}
 
 
@@ -156,6 +165,8 @@ class Item:
     transport: str  # "command", "url", or "mailbox" (Connect's Email (IMAP))
     problem: str | None
     secrets: int = 0
+    # The actions chosen in Connect: only these on each of its links here (allowed_tools).
+    actions: list[str] = field(default_factory=list[str])
 
 
 @dataclass
@@ -169,6 +180,7 @@ class ClientPlan:
     switch_first: bool = False
     # Connect's "What the AI may do" was "Look only" for it.
     look_only: bool = False
+    pinned: bool = False  # pinned in Connect
 
 
 def _values(fields: Any) -> tuple[dict[str, str], int]:
@@ -190,12 +202,20 @@ def _values(fields: Any) -> tuple[dict[str, str], int]:
 
 def item(key: str, raw: Any) -> Item:
     connection = cast(JSON, raw) if isinstance(raw, dict) else {}
+    found = _item(key, connection)
+    chosen = connection.get("actions")
+    if isinstance(chosen, list):
+        found.actions = [str(a) for a in cast(list[Any], chosen) if isinstance(a, str)][:500]
+    return found
+
+
+def _item(key: str, connection: JSON) -> Item:
     name = str(connection.get("name") or connection.get("id") or "tool")
     values, secrets = _values(connection.get("fields"))
     if connection.get("kind") == "remote":
         spec: JSON = {"url": str(connection.get("url") or ""), "headers": values}
-        if connection.get("transport") == "sse":
-            return Item(key, name, {}, "url", "uses SSE, not supported yet")
+        if connection.get("transport") == "sse":  # an older server: SSE, not Streamable HTTP
+            spec["transport"] = "sse"
         problem = (
             "its sign-in was made in Ringkeeper Connect: sign in to it again here, from "
             "Connectors > Browse connectors"
@@ -207,6 +227,9 @@ def item(key: str, raw: Any) -> Item:
     args = [str(a) for a in cast(list[Any], connection.get("args") or [])]
     if command == CONNECT_TOOLS and args == ["email-imap"]:
         return _mailbox(key, name, values, secrets)
+    if command == CONNECT_TOOLS and args and args[0] in OWN_TILES:
+        where = OWN_TILES[args[0]]
+        return Item(key, name, {}, "command", f"Ringkeeper has its own: add {where} and sign in")
     spec = {"command": command, "args": args, "env": values}
     problem = claude_desktop.missing_command(command) if command else "has no command to start"
     return Item(key, name, spec, "command", problem, secrets)
@@ -271,6 +294,7 @@ def plan(session: Session, payload: JSON) -> tuple[list[ClientPlan], list[Item]]
             name, found is not None, owned or [new_project or ""], new_project,
             switch_first=sent.get("switchFirst") is True,
             look_only=sent.get("guard") == "look_only",
+            pinned=sent.get("pinned") is True,
         )  # fmt: skip
         for c in cast(list[Any], sent.get("connections") or []):
             conn = cast(JSON, c) if isinstance(c, dict) else {}
@@ -323,6 +347,11 @@ def summary(session: Session, payload: JSON) -> JSON:
             for c in planned
         ],
         "every_client": [shown(i) for i in every],
+        "own_apps": [
+            {"name": str(cast(JSON, a).get("name") or ""), "vendor": cast(JSON, a).get("vendor")}
+            for a in cast(list[Any], payload.get("ownApps") or [])
+            if isinstance(a, dict)
+        ],
     }
 
 
@@ -352,8 +381,49 @@ def _make(
         ),
     )  # fmt: skip
     for project in linked:
-        bindings.set_binding(session, BindingIn(project=project, instance=name))
+        bindings.set_binding(
+            session, BindingIn(project=project, instance=name, allowed_tools=it.actions)
+        )
     return name
+
+
+def _own_apps(settings: Settings, payload: JSON) -> tuple[list[str], list[str]]:
+    """Connect's own apps (Google, Microsoft, Meta, HubSpot, Asana) as Developer apps here. One
+    that's here already is left as it is. Returns what came, and what to do before signing in."""
+    from ringkeeper.services import developer_apps, google_oauth  # noqa: PLC0415
+
+    came: list[str] = []
+    notes: list[str] = []
+    for raw in cast(list[Any], payload.get("ownApps") or []):
+        app = cast(JSON, raw) if isinstance(raw, dict) else {}
+        vendor, name = str(app.get("vendor") or ""), str(app.get("name") or "").strip()
+        client_id, secret = str(app.get("clientId") or ""), str(app.get("secret") or "")
+        if not client_id or not secret or not name:
+            continue
+        try:
+            if vendor == "google":
+                google_oauth.add_app(settings, name, client_id, secret)
+            elif vendor in APP_PROVIDERS:
+                tenant = {"tenant": str(app["tenant"])} if app.get("tenant") else {}
+                developer_apps.save_app(settings, APP_PROVIDERS[vendor], name, client_id, secret,
+                                        tenant if vendor == "microsoft" else None)  # fmt: skip
+                threads_id, threads_secret = app.get("threadsAppId"), app.get("threadsSecret")
+                if vendor == "meta" and threads_id and threads_secret:
+                    developer_apps.save_app(
+                        settings, "threads", f"{name} (Threads)", str(threads_id),
+                        str(threads_secret),
+                    )  # fmt: skip
+            else:
+                continue
+        except RuleViolationError:  # here already, or not usable here
+            continue
+        came.append(f"{name} ({vendor})")
+        if vendor != "google":  # a Desktop app's loopback return works for Ringkeeper too
+            notes.append(
+                f"your own app {name}: add Ringkeeper's return address to it before signing in "
+                "(Settings > Developer apps shows it)"
+            )
+    return came, notes
 
 
 def bring_in(session: Session, settings: Settings, payload: JSON) -> JSON:
@@ -376,6 +446,8 @@ def bring_in(session: Session, settings: Settings, payload: JSON) -> JSON:
             clients.set_use_without_switching(session, slug, False)
         if c.look_only:  # as in Connect: nothing is changed for it
             clients.set_look_only(session, slug, True)
+        if c.pinned:
+            clients.set_pinned(session, slug, True)
         linked = c.projects
         if c.new_project:
             projects.create_project(
@@ -393,12 +465,17 @@ def bring_in(session: Session, settings: Settings, payload: JSON) -> JSON:
             made.append(
                 _make(session, settings, it, owner=instances.SHARED_OWNER, linked=[], shared=True)
             )
-    if not made and not new_clients:
+    apps, app_notes = _own_apps(settings, payload)
+    left += app_notes
+    if not made and not new_clients and not apps:
         raise RuleViolationError("There's nothing new to bring in: it's all here already.")
     admin_audit.record(
         session, "connect.brought_in",
         f"brought in from Ringkeeper Connect: {len(new_clients)} new clients, "
-        f"{len(made)} connections",
-        by="owner", details={"connections": made, "clients": new_clients},
+        f"{len(made)} connections, {len(apps)} of your own apps",
+        by="owner", details={"connections": made, "clients": new_clients, "apps": apps},
     )  # fmt: skip
-    return {"connections": made, "clients": new_clients, "projects": new_projects, "left": left}
+    return {
+        "connections": made, "clients": new_clients, "projects": new_projects, "left": left,
+        "apps": apps,
+    }  # fmt: skip

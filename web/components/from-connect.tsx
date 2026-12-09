@@ -28,6 +28,8 @@ interface Waiting {
   sent_at?: string;
   clients?: SentClient[];
   every_client?: Sent[];
+  /** Your own apps (Google, Microsoft, Meta, HubSpot, Asana), for Developer apps here. */
+  own_apps?: { name: string; vendor: string }[];
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -63,6 +65,7 @@ function SentCard({ sent, onDone }: { sent: Waiting; onDone: (said: string) => v
   const [error, setError] = useState<string | null>(null);
   const clients = sent.clients ?? [];
   const every = sent.every_client ?? [];
+  const apps = sent.own_apps ?? [];
   const coming = [...clients.flatMap((c) => c.connections), ...every].filter((c) => !c.problem && !c.brought_in_as);
   const left = [...clients.flatMap((c) => c.connections.map((s) => ({ ...s, client: c.name }))), ...every.map((s) => ({ ...s, client: "every client" }))].filter((c) => c.problem);
 
@@ -70,11 +73,12 @@ function SentCard({ sent, onDone }: { sent: Waiting; onDone: (said: string) => v
     setBusy(true);
     setError(null);
     try {
-      const made = await api<{ connections: string[]; clients: string[]; projects: string[]; left: string[] }>("desktop/from-connect/bring-in", { json: { file: sent.file } });
+      const made = await api<{ connections: string[]; clients: string[]; projects: string[]; left: string[]; apps?: string[] }>("desktop/from-connect/bring-in", { json: { file: sent.file } });
       const parts = [plural(made.connections.length, "connection", "connections")];
       if (made.clients.length) parts.unshift(plural(made.clients.length, "new client", "new clients"));
-      const left = made.left.length ? ` ${made.left.length === 1 ? "One" : made.left.length} stayed behind, as the card said: sign in to ${made.left.length === 1 ? "it" : "those"} again from Connectors › Browse connectors.` : "";
-      onDone(`Brought in ${parts.join(" and ")} from Ringkeeper Connect.${left}`);
+      if (made.apps?.length) parts.push(plural(made.apps.length, "of your own apps", "of your own apps"));
+      const left = made.left.length ? ` Still to do: ${made.left.join("; ")}.` : "";
+      onDone(`Brought in ${parts.join(", ")} from Ringkeeper Connect.${left}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -120,6 +124,11 @@ function SentCard({ sent, onDone }: { sent: Waiting; onDone: (said: string) => v
             <span className="font-medium">For every client</span> <span className="text-muted">· {plural(every.length, "tool", "tools")}</span>
           </li>
         ) : null}
+        {apps.length ? (
+          <li>
+            <span className="font-medium">Your own apps</span> <span className="text-muted">· {apps.map((a) => a.name).join(", ")} (to Settings › Developer apps)</span>
+          </li>
+        ) : null}
       </ul>
       {left.length ? (
         <Details label={`${left.length} can't come over yet`}>
@@ -134,7 +143,7 @@ function SentCard({ sent, onDone }: { sent: Waiting; onDone: (said: string) => v
       ) : null}
       {error ? <Alert>{error}</Alert> : null}
       <div className="flex flex-wrap gap-2">
-        <Button kind="primary" busy={busy} disabled={!coming.length && !clients.some((c) => !c.exists)} onClick={() => void bringIn()}>
+        <Button kind="primary" busy={busy} disabled={!coming.length && !apps.length && !clients.some((c) => !c.exists)} onClick={() => void bringIn()}>
           Bring them in
         </Button>
         <ConfirmButton question="Throw this away? Nothing is brought in; Connect still has everything." confirm="Throw it away" onConfirm={throwAway}>

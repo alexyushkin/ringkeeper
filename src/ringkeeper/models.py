@@ -265,6 +265,10 @@ class Client(Base):
     use_without_switching: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     # Look only: no change is made for this client, by a task or an AI app (services.calls).
     look_only: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # At the top of the list.
+    pinned: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Hidden from the list, and refused when an AI app names it; its work and history stay.
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class Agent(TimestampMixin, Base):

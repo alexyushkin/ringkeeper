@@ -34,6 +34,10 @@ export interface Client {
   use_without_switching?: boolean;
   /** Nothing is changed for it, by a task or an AI app. */
   look_only?: boolean;
+  /** At the top of the list. */
+  pinned?: boolean;
+  /** Hidden from the list (Show archived shows it), and refused when an AI app names it. */
+  archived?: boolean;
 }
 
 /** A project as the switcher and the names need it. */

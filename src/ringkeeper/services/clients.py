@@ -9,6 +9,7 @@ are one client.
 
 from collections import Counter
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -160,6 +161,22 @@ def set_use_without_switching(session: Session, text: str, allowed: bool) -> Cli
     another is chosen (services.passes.for_call). Off: it must switch to it first."""
     client = get(session, text)
     client.use_without_switching = allowed
+    session.flush()
+    return client
+
+
+def set_pinned(session: Session, text: str, on: bool) -> Client:
+    """At the top of the clients list."""
+    client = get(session, text)
+    client.pinned = on
+    session.flush()
+    return client
+
+
+def set_archived(session: Session, text: str, on: bool) -> Client:
+    """Archived: hidden from the list and refused when an AI app names it. Nothing is deleted."""
+    client = get(session, text)
+    client.archived_at = datetime.now(UTC) if on else None
     session.flush()
     return client
 

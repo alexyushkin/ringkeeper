@@ -38,7 +38,12 @@ from typing import Annotated, Any, cast
 from urllib.parse import urlsplit
 
 from fastmcp import Client
-from fastmcp.client.transports import ClientTransport, StdioTransport, StreamableHttpTransport
+from fastmcp.client.transports import (
+    ClientTransport,
+    SSETransport,
+    StdioTransport,
+    StreamableHttpTransport,
+)
 from pydantic import Field
 
 from ringkeeper import browser, cloud_rules, leadfeeder, plan_limits, remote
@@ -93,7 +98,9 @@ def server_spec(value: str) -> JSON:
         if isinstance(oauth, dict) and (token := cast(JSON, oauth).get("access_token")):
             # Signed in (services.mcp_oauth); the token is refreshed before it's read.
             headers["Authorization"] = f"Bearer {token}"
-        return {"url": url, "headers": headers}
+        # An older server that speaks SSE instead of Streamable HTTP.
+        sse = {"transport": "sse"} if spec.get("transport") == "sse" else {}
+        return {"url": url, "headers": headers, **sse}
     if isinstance(command, str) and command.strip():
         raw: object = spec.get("args") or []
         items = cast(list[object], raw) if isinstance(raw, list) else None
@@ -162,6 +169,8 @@ def _env(extra: Mapping[str, str]) -> dict[str, str]:
 
 def _transport(target: Target) -> ClientTransport:
     spec = server_spec(target.secret.reveal())
+    if "url" in spec and spec.get("transport") == "sse":
+        return SSETransport(spec["url"], headers=spec["headers"])
     if "url" in spec:
         return StreamableHttpTransport(spec["url"], headers=spec["headers"])
     folder = get_settings().data_dir / "mcp" / target.name
@@ -179,6 +188,14 @@ def _client(target: Target) -> Client[Any]:
 # What a call to one of the server's tools needs.
 READ, APPROVE, CONFIRM = "read", "approve", "confirm"
 LEVELS = (READ, APPROVE, CONFIRM)
+OFF = "off"  # a tool the owner turned off: not listed, and refused if called anyway
+
+
+def turned_off(config: Mapping[str, Any], tool: str) -> bool:
+    """The owner turned this tool off on the connection."""
+    return cast(JSON, config.get("tool_rules") or {}).get(tool) == OFF
+
+
 # Where that came from.
 BY_USER, BY_ANNOTATIONS, BY_NAME, BY_DEFAULT = "you", "annotations", "name", "default"
 BY_SQL = "sql"  # a remote service's SQL tool: the statement decides (ringkeeper.destructive)
@@ -384,15 +401,17 @@ async def tools_of(target: Target) -> JSON:
         now, default = rule(config, t.name), default_rule(hints[t.name], t.name)
         if now.source in (BY_SQL, BY_SERVICE, BY_GUARD):
             default = now  # a Recommended service's rules: the statement or endpoint decides
+        off = turned_off(config, t.name)
         listed.append(
             {
                 "name": t.name,
                 "description": (t.description or "")[:1000],
                 "input_schema": t.input_schema,
-                "runs": RUNS[now.level],
+                "runs": "turned off" if off else RUNS[now.level],
                 "read_only": now.level == READ,
-                "rule": now.level,
-                "rule_from": now.source,
+                "rule": OFF if off else now.level,
+                "rule_from": BY_USER if off else now.source,
+                **({"off": True} if off else {}),
                 "locked": now.source == BY_GUARD,
                 "hints": hints[t.name],
                 "default": default.level,
@@ -414,7 +433,8 @@ def _line(text: str) -> str:
 def shown(listed: JSON, words: str | None = None, tool: str | None = None) -> JSON:
     """What the agent reads of a listing: each tool's name, help in a line and how it runs, or
     one tool in full with its argument schema."""
-    tools = cast(list[JSON], listed.get("tools") or [])
+    # A tool the owner turned off isn't offered at all.
+    tools = [t for t in cast(list[JSON], listed.get("tools") or []) if not t.get("off")]
     rest = {k: v for k, v in listed.items() if k != "tools"}
     if tool:
         found = [t for t in tools if t.get("name") == tool]
@@ -466,6 +486,11 @@ def _screen(target: Target, args: JSON) -> JSON:
     call's arguments as they may go."""
     tool, arguments = str(args.get("tool", "")), args.get("arguments")
     given = cast(JSON, arguments) if isinstance(arguments, dict) else {}
+    if turned_off(target.config, tool):
+        raise ToolError(
+            f"'{tool}' is turned off on {target.name} in Ringkeeper, so nothing was run. The "
+            "owner can turn it back on under the connection's Tools and approvals"
+        )
     service = remote.BY_KEY.get(str(target.config.get("remote") or ""))
     if service is not None and service.confirm_arg and service.confirm_arg in given:
         raise ToolError(

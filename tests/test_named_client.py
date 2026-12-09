@@ -231,3 +231,19 @@ def test_the_bridge_tells_the_ai_to_name_the_client(both: tuple[str, Vault]) -> 
     assert seen["globex"].structured_content["rows"] == [[9, "GLOBEX-ONLY"]]
     assert [row[1] for row in seen["acme"].structured_content["rows"]] == ["paid", "open"]
     assert seen["listed"]["chosen"] == ACME  # naming Globex didn't switch
+
+
+def test_an_archived_client_is_refused_and_left_off_the_list(both: tuple[str, Vault]) -> None:
+    url, vault = both
+    token = every_pass(vault)
+    with session_scope() as session:
+        client_settings.set_archived(session, "globex", True)
+    refused = query(url, token, GLOBEX_DB, ACME, client="globex")
+    assert refused.is_error
+    assert "globex is archived in Ringkeeper, so nothing was run" in text_of(refused)
+    listed = chosen_call(url, token, "about", {}, "ringkeeper", None).structured_content
+    assert [p["project"] for p in listed["projects"]] == [ACME]
+    with session_scope() as session:
+        client_settings.set_archived(session, "globex", False)
+        client_settings.set_pinned(session, "globex", True)
+    assert not query(url, token, GLOBEX_DB, ACME, client="globex").is_error

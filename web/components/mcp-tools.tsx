@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Alert, Badge, Button, Loading, Select } from "@/components/ui";
 import { api, useApi } from "@/lib/client/api";
 
-type Level = "read" | "approve" | "confirm";
+type Level = "read" | "approve" | "confirm" | "off";
 
 interface McpTool {
   name: string;
@@ -13,7 +13,7 @@ interface McpTool {
   rule: Level;
   rule_from: "you" | "annotations" | "name" | "default" | "sql" | "service" | "guard";
   locked?: boolean;
-  default: Level;
+  default: Exclude<Level, "off">;
   default_from: "annotations" | "name" | "default" | "sql" | "service" | "guard";
   hints: { read_only: boolean | null; destructive: boolean | null };
 }
@@ -22,6 +22,7 @@ const RUNS: Record<Level, string> = {
   read: "Runs without asking",
   approve: "Waits for your approval",
   confirm: "Waits; approving needs the name typed",
+  off: "Off: not offered to the AI",
 };
 const FROM: Record<McpTool["default_from"], string> = {
   annotations: "from what the tool says about itself",

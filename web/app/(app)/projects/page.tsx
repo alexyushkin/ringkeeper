@@ -22,7 +22,12 @@ interface Project {
 export default function ProjectsPage() {
   const scope = useScope();
   const projects = useApi<Project[]>("projects");
-  const clients = scope.clients;
+  const [showArchived, setShowArchived] = useState(false);
+  const archivedCount = scope.clients.filter((c) => c.archived).length;
+  // Pinned first; archived only when asked for.
+  const clients = [...scope.clients]
+    .filter((c) => showArchived || !c.archived)
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   const unnamed = clients.filter(looksLikeSlug);
   return (
     <>
@@ -37,6 +42,8 @@ export default function ProjectsPage() {
           <section key={client.slug} className="mb-6">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-muted">{client.name}</h2>
+              {client.pinned ? <Badge>Pinned</Badge> : null}
+              {client.archived ? <Badge>Archived</Badge> : null}
               {client.month_usd || client.cap_usd ? (
                 <Link href={`${clientHref(client.slug)}#month`} className="text-xs text-muted hover:text-accent">
                   {money(client.month_usd ?? 0)} this month{client.cap_usd ? ` of ${money(client.cap_usd)}` : ""}
@@ -69,6 +76,11 @@ export default function ProjectsPage() {
           </section>
         );
       })}
+      {archivedCount ? (
+        <Button kind="ghost" onClick={() => setShowArchived(!showArchived)}>
+          {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
+        </Button>
+      ) : null}
     </>
   );
 }

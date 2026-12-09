@@ -556,6 +556,8 @@ class ClientOut(BaseModel):
     # AI apps with a pass for every client may name it in a call without switching to it.
     use_without_switching: bool = True
     look_only: bool = False  # nothing is changed for it, by a task or an AI app
+    pinned: bool = False  # at the top of the list
+    archived: bool = False  # hidden from the list, and refused when an AI app names it
 
 
 class OwnIn(Input):
@@ -567,6 +569,10 @@ class SwitchingIn(Input):
 
 
 class LookOnlyIn(Input):
+    on: bool
+
+
+class OnIn(Input):
     on: bool
 
 
@@ -584,6 +590,8 @@ def _with_month(session: Session, listed: list[clients.Listed]) -> list[ClientOu
         session.scalars(select(Client.slug).where(Client.use_without_switching.is_(False)))
     )
     looking = set(session.scalars(select(Client.slug).where(Client.look_only.is_(True))))
+    pinned = set(session.scalars(select(Client.slug).where(Client.pinned.is_(True))))
+    archived = set(session.scalars(select(Client.slug).where(Client.archived_at.is_not(None))))
     caps = {slug: (cap, default) for slug, cap, default, _own in rows}
     owns = {slug for slug, _cap, _default, own in rows if own}
     return [
@@ -595,6 +603,8 @@ def _with_month(session: Session, listed: list[clients.Listed]) -> list[ClientOu
             own=c.slug in owns,
             use_without_switching=c.slug not in switch_first,
             look_only=c.slug in looking,
+            pinned=c.slug in pinned,
+            archived=c.slug in archived,
         )
         for c in listed
     ]
@@ -660,6 +670,24 @@ def set_look_only(slug: str, data: LookOnlyIn, session: WriteSessionDep) -> Clie
         f"set {client.name} to Look only" if data.on else f"turned Look only off for {client.name}"
     )
     admin_audit.record(session, "client.look_only", said, by=OWNER)
+    return _client_out(session, client.slug)
+
+
+@router.put("/clients/{slug}/pin")
+def pin_client(slug: str, data: OnIn, session: WriteSessionDep) -> ClientOut:
+    """At the top of the clients list, or not."""
+    client = clients.set_pinned(session, slug, data.on)
+    said = f"pinned {client.name}" if data.on else f"unpinned {client.name}"
+    admin_audit.record(session, "client.pin", said, by=OWNER)
+    return _client_out(session, client.slug)
+
+
+@router.put("/clients/{slug}/archive")
+def archive_client(slug: str, data: OnIn, session: WriteSessionDep) -> ClientOut:
+    """Hidden from the list and refused when an AI app names it; or brought back."""
+    client = clients.set_archived(session, slug, data.on)
+    said = f"archived {client.name}" if data.on else f"brought back {client.name}"
+    admin_audit.record(session, "client.archive", said, by=OWNER)
     return _client_out(session, client.slug)
 
 
@@ -777,6 +805,7 @@ class ConnectionPatch(Input):
     # Its drafts wait for approval too (by default, saving a draft runs: it reaches nobody).
     hold_drafts: bool | None = None
     drafts_only: bool | None = None  # a mailbox that never sends
+    off: bool | None = None  # kept, but no task or AI app may use it
     # Required with a new base_url: the key goes wherever the address points, so
     # an address can't be changed to send the stored key somewhere else.
     secret: str | None = Field(default=None, repr=False)
@@ -904,6 +933,8 @@ def _with_config(instance: Instance, changes: dict[str, Any]) -> dict[str, Any]:
         config[HOLD_DRAFTS] = bool(changes["hold_drafts"])
     if changes.get("drafts_only") is not None:
         config[mailbox.DRAFTS_ONLY] = bool(changes["drafts_only"])
+    if changes.get("off") is not None:
+        config["off"] = bool(changes["off"])
     return config
 
 

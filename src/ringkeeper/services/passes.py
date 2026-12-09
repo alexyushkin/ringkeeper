@@ -289,6 +289,12 @@ def for_call(session: Session, caller: Caller, wanted: str) -> Caller:
     owner = session.scalar(select(Project.owner).where(Project.name == project)) or ""
     client = session.get(Client, client_names.key(owner))
     whose = client.name if client is not None else owner
+    if client is not None and client.archived_at is not None:
+        raise RefusalError(
+            f"{whose} is archived in Ringkeeper, so nothing was run. The user can bring it back "
+            "on the client's Settings tab.",
+            f"call named archived client {client.slug}",
+        )
     if not caller.every_client:
         mine = caller.project or "none"
         raise RefusalError(

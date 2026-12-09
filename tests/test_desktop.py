@@ -1083,6 +1083,8 @@ def test_cowork_and_code_tab_folders_and_claude_projects_are_offered(
         "own": False,
         "use_without_switching": True,
         "look_only": False,
+        "pinned": False,
+        "archived": False,
     } in (win.get("/bff/clients").json())
     assert (
         win.post("/bff/desktop/claude-projects/nope", json={"name": "x", "owner": "y"}).status_code

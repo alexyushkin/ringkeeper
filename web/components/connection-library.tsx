@@ -565,6 +565,12 @@ export function LibraryCard({ connection, projects, services, onChange }: { conn
               hint="Off: saving a draft runs and is logged, since it reaches nobody, and the task's result links it. Sending always waits for your OK."
             />
           ) : null}
+          <Toggle
+            label="Turned off"
+            checked={connection.config.off === true}
+            onChange={(on) => void patch({ off: on }, on ? "Turned off: it's kept, and nothing uses it until you turn it on." : "Turned on again.")}
+            hint="Keeps the connection, its key and its links, but no task or AI app can use it until you turn it back on."
+          />
           {connection.type === "mailbox" ? (
             <Toggle
               label="Drafts only: never send"

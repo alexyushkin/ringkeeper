@@ -32,6 +32,7 @@ from ringkeeper.adapters.vendor_spec import (
     Namer,
     Op,
     Reader,
+    Secret,
     Vendor,
     final,
     held,
@@ -378,4 +379,73 @@ GOOGLE_ADS = Vendor(
     ),
 )  # fmt: skip
 
-VENDORS = (GOOGLE_ADS,)
+# --- Meta Ads with a System User token (as Ringkeeper Connect has it) ---
+
+META_GRAPH = "https://graph.facebook.com/v27.0"
+OBJECT_ID = r"^(act_)?[0-9]{1,30}$"
+ACCOUNT_FIELDS = "id,name,account_status,currency,timezone_name,amount_spent,business{id,name}"
+CAMPAIGN_FIELDS = (
+    "id,name,status,effective_status,objective,daily_budget,lifetime_budget,budget_remaining,"
+    "start_time,stop_time,created_time"
+)
+AD_SET_FIELDS = (
+    "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,budget_remaining,"
+    "optimization_goal,billing_event,bid_strategy,start_time,end_time"
+)
+AD_FIELDS = (
+    "id,name,campaign_id,adset_id,status,effective_status,created_time,"
+    "creative{id,name,title,body,thumbnail_url,object_story_id}"
+)
+PAGING = ("limit", "after", "effective_status")
+
+
+def _paused(_body: JSON, _account: str | None) -> JSON:
+    return {"status": "PAUSED"}
+
+
+def _meta_who(found: JSON) -> str:
+    return str(found.get("name") or "the token's user")
+
+
+META_ADS_TOKEN = Vendor(
+    "meta_ads_token", "Meta Ads (System User token)", CATEGORY,
+    "Reports, campaigns, pausing, with a token that doesn't expire", META_GRAPH,
+    secrets=(Secret("api_key", "System User token",
+                    "From Meta Business Settings, Users, System users: generate a token for "
+                    "your Meta app with ads_read (and ads_management to pause)."),),
+    never_trusted=True,
+    scope=(
+        ScopeField("account", "Ad account", ("account",),
+                   "The ad account's ID: act_ followed by the number.", ignore_prefix="act_"),
+    ),
+    probe="get_me", who=_meta_who,
+    words=("meta ads", "facebook ads", "instagram ads", "ads", "campaigns", "system user"),
+    key_url="https://business.facebook.com/settings/system-users",
+    steps="In Meta Business Settings, open Users, then System users. Add one (Admin is fine), "
+    "assign it your ad accounts, then Generate new token for your Meta app with ads_read, and "
+    "ads_management if it may pause. Set it never to expire.",
+    note="Calls Meta's Graph API with a System User token that doesn't expire, so nothing signs "
+    "out. Reports run. Pausing waits for approval, and it can't turn anything back on. For "
+    "everything Meta's own ads server does, use Meta Ads instead.",
+    ops=(
+        reads("get_me", "/me?fields=id,name", "Which user the token is"),
+        reads("list_ad_accounts", f"/me/adaccounts?fields={ACCOUNT_FIELDS}",
+              "The ad accounts this token reaches", "limit", "after"),
+        reads("list_campaigns", f"/{{account}}/campaigns?fields={CAMPAIGN_FIELDS}",
+              "An ad account's campaigns", *PAGING),
+        reads("list_ad_sets", f"/{{parent_id}}/adsets?fields={AD_SET_FIELDS}",
+              "Ad sets of an ad account (act_...) or a campaign", *PAGING),
+        reads("list_ads", f"/{{parent_id}}/ads?fields={AD_FIELDS}",
+              "Ads of an ad account (act_...), a campaign or an ad set", *PAGING),
+        reads("get_insights", "/{object_id}/insights", "Results: spend, reach, clicks, and more",
+              "fields", "level", "date_preset", "time_range", "time_increment", "breakdowns",
+              "limit", "after",
+              hint="object_id is the ad account (act_...), campaign, ad set or ad. level gives one "
+              "row per campaign, adset or ad; breakdowns splits by age, gender, country or "
+              "publisher_platform."),
+        held("pause", "POST", "/{object_id}", "Pause a campaign, ad set or ad", shape=_paused,
+             hint="It only stops spending. It can't turn anything back on."),
+    ),
+)  # fmt: skip
+
+VENDORS = (GOOGLE_ADS, META_ADS_TOKEN)

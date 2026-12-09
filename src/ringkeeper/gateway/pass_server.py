@@ -101,9 +101,9 @@ def whose(caller: Caller, switched: bool = False) -> dict[str, Any]:
 
         if caller.project is None:
             shown = titles.mapping(session)
-            switch_first = {
-                c.slug for c in session.scalars(select(Client)) if not c.use_without_switching
-            }
+            every = list(session.scalars(select(Client)))
+            switch_first = {c.slug for c in every if not c.use_without_switching}
+            archived = {c.slug for c in every if c.archived_at is not None}
 
             def first(owner: str) -> bool:  # AI apps must switch to this client first
                 return clients.key(owner) in switch_first
@@ -114,6 +114,7 @@ def whose(caller: Caller, switched: bool = False) -> dict[str, Any]:
                     **({"switch_to_it_first": True} if first(owners[name]) else {}),
                 }
                 for name in owners
+                if clients.key(owners[name]) not in archived
             ]  # fmt: skip
             listed.sort(key=lambda row: (str(row["client"]).casefold(), str(row["project"])))
             return {"every_client": True, "projects": listed, "rule": RULE}
@@ -131,6 +132,19 @@ def whose(caller: Caller, switched: bool = False) -> dict[str, Any]:
             "project_title": titles.of(session, caller.project),
             "rule": RULE,
         }
+
+
+HELP_CHARS = 3000  # of each section returned
+
+
+def help_sections(question: str) -> list[dict[str, str]]:
+    """The guide's best sections for a question (services.help.search): no model."""
+    from ringkeeper.services import help as guide  # noqa: PLC0415 (help reaches the router)
+
+    return [
+        {"title": s.title, "text": s.text[:HELP_CHARS], "link": s.url}
+        for s in guide.search(question, limit=4)
+    ]
 
 
 def chosen(caller: Caller) -> Caller:
@@ -192,7 +206,8 @@ def build_pass_server(current_caller: Callable[[], Caller]) -> FastMCP:
             f"whose. {RULE} Changes to production are held for the user's approval in "
             "Ringkeeper; check_approval says what became of one. ask hands Ringkeeper a whole "
             "request to do as a task in the project (with a pass for every client, name it in "
-            "client); task_status follows it."
+            "client); task_status follows it. help answers questions about Ringkeeper itself "
+            "from its guide."
         ),
         mask_error_details=True,
     )
@@ -264,8 +279,29 @@ def build_pass_server(current_caller: Callable[[], Caller]) -> FastMCP:
         except RingkeeperError as error:
             raise McpToolError(scrub(str(error))) from None
 
+    async def help_tool(
+        question: Annotated[
+            str,
+            Field(
+                description="What the user asked about Ringkeeper itself: setting it up, a "
+                "connection, a pass, approvals, why something isn't working.",
+                min_length=2,
+                max_length=500,
+            ),
+        ],
+    ) -> dict[str, Any]:
+        """Answers questions about Ringkeeper itself from its own guide (this version's): the
+        sections that match, each with its link. Use it instead of guessing how Ringkeeper
+        works; it never changes anything."""
+        found = await anyio.to_thread.run_sync(help_sections, question)
+        if not found:
+            return {"sections": [], "says": "The guide has nothing on that. Say so, and suggest "
+                    "Help > Ask in Ringkeeper."}  # fmt: skip
+        return {"sections": found}
+
     reads = ToolAnnotations(read_only_hint=True, destructive_hint=False)
     server.tool(about, name="about", annotations=reads)
+    server.tool(help_tool, name="help", annotations=reads)
     server.tool(check_approval, name="check_approval", annotations=reads)
     starts = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)
     server.tool(ask, name="ask", annotations=starts)

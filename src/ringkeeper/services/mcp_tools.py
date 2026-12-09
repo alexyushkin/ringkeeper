@@ -24,7 +24,10 @@ STILL_STARTING = (
     "{name} is still starting: the first start can take a few minutes while it downloads what "
     "it needs. Try again in a minute."
 )
-LABELS = {mcp.READ: "runs without asking", mcp.APPROVE: "waits", mcp.CONFIRM: "needs the name"}
+LABELS = {
+    mcp.READ: "runs without asking", mcp.APPROVE: "waits", mcp.CONFIRM: "needs the name",
+    mcp.OFF: "turned off",
+}  # fmt: skip
 
 
 def refresh(name: str) -> JSON:
@@ -98,9 +101,7 @@ def set_rules(session: Session, name: str, chosen: dict[str, str | None], *, by:
     instance = instances.get_instance(session, name)
     if instance.type is not InstanceType.MCP:
         raise RuleViolationError("Only MCP server connections have tool rules.")
-    if bad := sorted(
-        t for t, level in chosen.items() if level is not None and level not in mcp.LEVELS
-    ):
+    if bad := sorted(t for t, level in chosen.items() if level is not None and level not in LABELS):
         raise RuleViolationError(f"Unknown rule for {', '.join(bad)}.")
     rules = {t: level for t, level in sorted(chosen.items()) if level is not None}
     config = {k: v for k, v in (instance.config or {}).items() if k != "read_only_tools"}

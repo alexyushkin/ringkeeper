@@ -283,6 +283,7 @@ const MARKS: Record<string, [string, string, string]> = {
   dataforseo: ["D", "#1d4ed8", "#fff"],
   dataforseo_mcp: ["D", "#1d4ed8", "#fff"],
   asana: ["A", "#f06a6a", "#fff"],
+  meta_ads_token: ["M", "#0866ff", "#fff"],
   namecheap: ["N", "#de3723", "#fff"],
   pagespeed: ["PS", "#1a73e8", "#fff"],
   apify: ["Ap", "#97d700", "#111"],

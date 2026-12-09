@@ -283,3 +283,58 @@ def test_a_client_connect_makes_ai_apps_switch_to_first_comes_over_that_way() ->
     with session_scope() as session:
         looking = {c.name: c.look_only for c in session.scalars(select(Client))}
     assert looking == {"Acme Bakery": True, "Globex Corp": False}
+
+
+def test_your_own_apps_chosen_actions_and_connect_s_own_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ringkeeper.services import developer_apps, google_oauth  # noqa: PLC0415
+
+    sent = payload()
+    notes = sent["clients"][0]["connections"][0]
+    notes["actions"] = ["read_notes", "list_notes"]
+    sent["clients"][0]["connections"].append(
+        {"id": "google", "name": "Google", "kind": "local", "command": "ringkeeper-tools",
+         "args": ["google"], "fields": {}}
+    )  # fmt: skip
+    sent["ownApps"] = [
+        {"id": "google:agency", "vendor": "google", "name": "Agency Google",
+         "clientId": "123-abc.apps.googleusercontent.com", "secret": "fake-google-secret-1"},
+        {"id": "hubspot:agency", "vendor": "hubspot", "name": "Agency HubSpot",
+         "clientId": "1a2b3c4d-0000-0000-0000-000000000001", "secret": "fake-hubspot-secret-2"},
+        {"id": "meta:agency", "vendor": "meta", "name": "Agency Meta",
+         "clientId": "1234567890123456", "secret": "fake-meta-secret-3",
+         "threadsAppId": "6543210987654321", "threadsSecret": "fake-threads-secret-4"},
+        {"id": "asana:x", "vendor": "asana", "name": "No secret", "clientId": "999"},
+    ]  # fmt: skip
+    settings = get_settings()
+    opened = connect_handover.open_sent(settings, send(sent))
+    with session_scope() as session:
+        shown = connect_handover.summary(session, opened)
+        made = connect_handover.bring_in(session, settings, opened)
+    assert [a["name"] for a in shown["own_apps"]] == [
+        "Agency Google", "Agency HubSpot", "Agency Meta", "No secret",
+    ]  # fmt: skip
+    assert made["apps"] == [
+        "Agency Google (google)",
+        "Agency HubSpot (hubspot)",
+        "Agency Meta (meta)",
+    ]
+    assert any("Agency HubSpot: add Ringkeeper's return address" in n for n in made["left"])
+    assert any("Google (Ringkeeper has its own: add a Google account" in n for n in made["left"])
+    assert [a.client_id for a in google_oauth.list_apps(settings)] == [
+        "123-abc.apps.googleusercontent.com"
+    ]
+    assert [a.name for a in developer_apps.list_apps(settings, "threads")] == [
+        "Agency Meta (Threads)"
+    ]
+    assert developer_apps.list_apps(settings, "hubspot")[0].client_secret == "fake-hubspot-secret-2"
+    with session_scope() as session:
+        link = next(
+            b for b in session.scalars(select(ProjectInstance)) if b.instance.name == "notes"
+        )
+        assert link.allowed_tools == ["read_notes", "list_notes"]
+    # Sending the same apps again doesn't add them twice.
+    again = connect_handover.open_sent(settings, send(sent, "from-connect-2.json"))
+    with session_scope() as session, pytest.raises(RuleViolationError, match="nothing new"):
+        connect_handover.bring_in(session, settings, again)

@@ -140,6 +140,9 @@ export function ClientView({ name }: { name: string }) {
           <Section id="own-client" title="Your own work" summary={client?.own ? "this is you" : "no"} defaultOpen={false}>
             <OwnClient slug={name} name={display} own={Boolean(client?.own)} onSaved={scope.reloadClients} />
           </Section>
+          <Section id="pin-archive" title="Pin and archive" summary={client?.archived ? "archived" : client?.pinned ? "pinned" : "neither"} defaultOpen={false}>
+            <PinArchive slug={name} name={display} pinned={Boolean(client?.pinned)} archived={Boolean(client?.archived)} onSaved={scope.reloadClients} />
+          </Section>
           <Section id="look-only" title="Look only" summary={client?.look_only ? "on: nothing is changed" : "off"} defaultOpen={false}>
             <LookOnly slug={name} name={display} on={Boolean(client?.look_only)} onSaved={scope.reloadClients} />
           </Section>
@@ -192,6 +195,32 @@ export function OwnClient({ slug, name, own, onSaved }: { slug: string; name: st
         checked={own}
         onChange={(on) => void save(on)}
         hint="Work that needs no client's connection, like a web lookup, writing or a summary, runs in this client's default project when nothing is chosen at the top. Only one client can be you."
+      />
+      {error ? <Alert>{error}</Alert> : null}
+    </div>
+  );
+}
+
+/** Pinned at the top of the clients list; archived: hidden, and refused when an AI app names it. */
+export function PinArchive({ slug, name, pinned, archived, onSaved }: { slug: string; name: string; pinned: boolean; archived: boolean; onSaved: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  async function save(path: "pin" | "archive", on: boolean) {
+    setError(null);
+    try {
+      await api(`clients/${slug}/${path}`, { method: "PUT", json: { on } });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+  return (
+    <div className="space-y-2">
+      <Toggle label="Pinned at the top of the list" checked={pinned} onChange={(on) => void save("pin", on)} />
+      <Toggle
+        label="Archived"
+        checked={archived}
+        onChange={(on) => void save("archive", on)}
+        hint={`Hides ${name} from the clients list (Show archived brings it into view) and refuses AI apps that name it. Its projects, connections and history stay. Turn it off to bring it back.`}
       />
       {error ? <Alert>{error}</Alert> : null}
     </div>

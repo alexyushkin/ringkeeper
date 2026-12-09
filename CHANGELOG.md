@@ -3,6 +3,28 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
+## 0.1.0-beta.54 (2026-12-08)
+
+- **Turn a tool off, or a whole connection.** Each tool of a connection can be set to **Off: not
+  offered to the AI** under its Tools and approvals, and a call to it is refused anyway. A
+  connection can be **Turned off** without removing it: its key and links stay, and nothing
+  uses it until you turn it back on.
+- **Pin and archive clients.** Pinned clients stay at the top of Clients & projects. An archived
+  client is hidden (Show archived brings it back into view) and refused when an AI app names
+  it; its projects, connections and history stay.
+- **Meta Ads with a token that doesn't expire.** A new **Meta Ads (System User token)**
+  connection reads ad accounts, campaigns, ad sets, ads and results, and can pause (after your
+  approval), using a System User token from Meta Business Settings, so nothing signs out.
+- **Send to Ringkeeper brings your own apps.** Your Google, Microsoft, Meta (and Threads),
+  HubSpot and Asana apps from Ringkeeper Connect go to Settings > Developer apps; add
+  Ringkeeper's return address to each before signing in. Actions you chose for a tool in
+  Connect become the only ones allowed here. Connect's own Google, Microsoft, Meta Ads and
+  Social tools say which connection to sign in to here, and older SSE servers come over too.
+- **AI apps can ask Ringkeeper's guide.** A pass now has `ringkeeper_help`, which answers
+  questions about Ringkeeper itself from its own guide.
+- Importing from AI apps leaves out Codex's own helpers (its browser and screen control), which
+  only work inside Codex.
+
 ## 0.1.0-beta.53 (2026-12-08)
 
 - **Different chats can work on different clients at once.** With a pass for every client, each

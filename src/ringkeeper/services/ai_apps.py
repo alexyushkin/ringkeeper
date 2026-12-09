@@ -259,6 +259,39 @@ def ours(raw: Any) -> bool:
     return "--pass" in args and "ringkeeper" in args
 
 
+# The Codex / ChatGPT desktop app's own folders (Windows Store and per-user installs, the Mac
+# apps, and what it unpacks under ~/.codex), as Ringkeeper Connect's app-only.ts has them.
+CODEX_FOLDERS = re.compile(
+    r"/windowsapps/openai\.|/appdata/local/openai/codex/|/(chatgpt|codex)\.app/contents/"
+    r"|codex computer use\.app/|/\.codex/(plugins/cache|computer-use)/"
+)
+
+
+def app_only(name: str, raw: Any) -> str | None:
+    """The app a server belongs to when it's one of that app's own helpers (Codex's node_repl,
+    cua_repl and computer use): the same for every client, and it only works inside that app,
+    so it isn't offered. None: an ordinary server."""
+    fields = cast(JSON, raw) if isinstance(raw, dict) else {}
+    command = fields.get("command")
+    if not isinstance(command, str) or not command:
+        return None
+    raw_args: Any = fields.get("args") or []
+    args = [str(a) for a in cast(list[Any], raw_args)] if isinstance(raw_args, list) else []
+    program = " ".join([command, *args]).replace("\\", "/").lower()
+    start = f"/{command} /{args[0] if args else ''}".replace("\\", "/").lower()
+    if re.search(r"(^|/)node_repl(\.exe)?(\s|$)", program) and (
+        re.match(r"node_repl\b", name, re.I) or "/cua_node/" in program
+    ):
+        return "Codex"
+    if re.search(r"@oai/cua-repl/|(^|/)cua-repl\.mjs(\s|$)", program) or (
+        re.match(r"cua_repl\b", name, re.I) and "/cua_node/" in program
+    ):
+        return "Codex"
+    if re.search(r"(^|/)skycomputeruseclient(\.exe)?(\s|$)", program):
+        return "Codex"
+    return "Codex" if CODEX_FOLDERS.search(start) else None
+
+
 def scan() -> tuple[list[Found], list[Seen]]:
     """Every server in every app here, and what was seen in each app (files it couldn't read
     included). Apps with none of their files here aren't listed."""
@@ -277,7 +310,7 @@ def scan() -> tuple[list[Found], list[Seen]]:
                 problems.append(f"Couldn't read {app.label}'s settings ({place.path}): {reason}.")
                 continue
             for name, raw in servers.items():
-                if ours(raw):
+                if ours(raw) or app_only(str(name), raw):
                     continue
                 made, unset = entry(raw)
                 found.append(Found(app.id, app.label, str(name), made, unset))
