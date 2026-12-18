@@ -2,9 +2,12 @@
 Google Cloud project, Settings > Developer apps).
 
 The app (its client ID and secret) is stored once, in the vault. There may be
-more than one: a client's own Google Cloud project (a Workspace admin who only
-trusts their own app), or another to get past the 100 accounts Google allows an
-unverified app. Each Google account is its own connection (type `google`),
+more than one, for a client's own reasons only: their Workspace admin trusts only
+an app in their own Google Cloud project, they want their own name on Google's
+sign-in page, or their data kept in their own project. (More quota is Google's
+paid tier on the same project; more than the 100 accounts Google allows an
+unverified app is Google's app verification. Neither is a reason for another
+app.) Each Google account is its own connection (type `google`),
 signed in through one of the apps (the first, unless it chose another), with
 the scopes chosen for it:
 
@@ -97,6 +100,8 @@ ACCESS = {
         Access("docs_write", "Docs: read, create and edit", G + "documents"),
         Access("slides_read", "Slides: read", G + "presentations.readonly"),
         Access("slides_write", "Slides: read and edit", G + "presentations"),
+        Access("chat_read", "Chat: read messages", G + "chat.messages.readonly"),
+        Access("chat_write", "Chat: read and send messages", G + "chat.messages"),
         Access("tasks_read", "Tasks: read", G + "tasks.readonly"),
         Access("tasks_write", "Tasks: read and edit", G + "tasks"),
         Access("search_console_read", "Search Console: read", G + "webmasters.readonly"),
@@ -127,14 +132,17 @@ class App:
     # The same project's AI-agent client, if it's set up (empty: not yet).
     agent_client_id: str = ""
     agent_client_secret: str = ""
+    # The app's own client is the one made for AI tools ("Use this client for an AI-powered
+    # agent" ticked when it was made): it signs in for Google's own servers by itself.
+    made_for_ai: bool = False
 
     @property
     def has_agent(self) -> bool:
-        return bool(self.agent_client_id and self.agent_client_secret)
+        return self.made_for_ai or bool(self.agent_client_id and self.agent_client_secret)
 
     def client(self, agent: bool) -> tuple[str, str]:
         """The client ID and secret to sign in through: the AI-agent one, or the app's own."""
-        if agent:
+        if agent and not self.made_for_ai:
             return self.agent_client_id, self.agent_client_secret
         return self.client_id, self.client_secret
 
@@ -174,6 +182,7 @@ def list_apps(settings: Settings) -> list[App]:
         App(
             str(a["id"]), str(a["name"]), str(a["client_id"]), str(a["client_secret"]),
             str(a.get("agent_client_id") or ""), str(a.get("agent_client_secret") or ""),
+            bool(a.get("made_for_ai")),
         )
         for a in data["apps"]
     ]  # fmt: skip
@@ -211,13 +220,16 @@ def save_app(
     client_secret: str,
     app_id: str | None = None,
     name: str | None = None,
+    made_for_ai: bool | None = None,
 ) -> App:
     """Replace an app's client (and name), or (no id) the first app's, adding it if there's
-    none yet."""
+    none yet. `made_for_ai`: whether the new client is the one made for AI tools."""
     client_id, client_secret = _credentials(client_id, client_secret)
     apps = list_apps(settings)
     if app_id is None and not apps:
-        return add_app(settings, name or "Your Google app", client_id, client_secret)
+        return add_app(
+            settings, name or "Your Google app", client_id, client_secret, bool(made_for_ai)
+        )
     target = app_id or apps[0].id
     current = load_app(settings, target)
     if current is None:
@@ -226,12 +238,15 @@ def save_app(
     app = replace(
         current, name=(name or "").strip() or current.name, client_id=client_id,
         client_secret=client_secret,
+        made_for_ai=current.made_for_ai if made_for_ai is None else made_for_ai,
     )  # fmt: skip
     _store_apps(settings, [app if a.id == target else a for a in apps])
     return app
 
 
-def add_app(settings: Settings, name: str, client_id: str, client_secret: str) -> App:
+def add_app(
+    settings: Settings, name: str, client_id: str, client_secret: str, made_for_ai: bool = False
+) -> App:
     client_id, client_secret = _credentials(client_id, client_secret)
     name = name.strip()
     if not name:
@@ -243,7 +258,7 @@ def add_app(settings: Settings, name: str, client_id: str, client_secret: str) -
     app_id, n = base, 2
     while any(a.id == app_id for a in apps):
         app_id, n = f"{base}-{n}", n + 1
-    app = App(app_id, name, client_id, client_secret)
+    app = App(app_id, name, client_id, client_secret, made_for_ai=made_for_ai)
     _store_apps(settings, [*apps, app])
     return app
 
@@ -262,6 +277,10 @@ def set_agent_client(
     client_id, client_secret = _credentials(client_id, client_secret)
     apps = list_apps(settings)
     current = _app(settings, app_id)
+    if current.made_for_ai:
+        raise RuleViolationError(
+            f"{current.name}'s own client is made for AI tools already: it needs no other."
+        )
     if client_id == current.client_id:
         raise RuleViolationError(
             "That's the app's own client. Google wants a separate one for AI agents: make a "

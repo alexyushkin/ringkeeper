@@ -198,6 +198,11 @@ def _asker(target: Target) -> Callable[..., Awaitable[Any]]:
     return asked
 
 
+def asker(target: Target) -> Callable[..., Awaitable[Any]]:
+    """The owner answers a server's mid-call question (also Google's own servers')."""
+    return _asker(target)
+
+
 def _client(target: Target) -> Client[Any]:
     return Client(_transport(target), timeout=TIMEOUT_SECONDS, elicitation_handler=_asker(target))
 

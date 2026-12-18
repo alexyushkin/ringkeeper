@@ -22,6 +22,7 @@ from typing import Any
 from ringkeeper.adapters.base import JSON, ToolError
 from ringkeeper.adapters.paging import PAGE_CHARS, page
 from ringkeeper.calls import Caller
+from ringkeeper.services import call_source
 from ringkeeper.services import rows as row_lists
 
 # A page read natively (adapters.paging), with its fields around it, still fits in one answer.
@@ -47,6 +48,7 @@ class Kept:
     until: float
     key: str | None = None  # its rows: what the agent called them ("records")
     rows: list[JSON] = field(default_factory=list[JSON])
+    source: JSON | None = None  # where it came from (services.call_source): read_more says so
 
 
 _lock = threading.Lock()
@@ -96,7 +98,9 @@ def _kept_for(
     owner: str, text: str, key: str | None = None, rows: list[JSON] | None = None
 ) -> Kept:
     until = time.monotonic() + TTL_SECONDS
-    return Kept(owner, text[:MOST_KEPT_CHARS], len(text), until, key, rows or [])
+    return Kept(
+        owner, text[:MOST_KEPT_CHARS], len(text), until, key, rows or [], call_source.kept()
+    )
 
 
 def fit(
@@ -199,6 +203,7 @@ def read_more(
             "that result is no longer kept. Run the read again; don't repeat anything that "
             "changed something."
         )
+    call_source.take(kept.source)
     by_text = offset > 0 and not (fields or where or page)
     if kept.key is None or by_text:
         if fields or where or page:

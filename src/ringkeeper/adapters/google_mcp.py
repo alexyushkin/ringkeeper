@@ -11,18 +11,20 @@ account's own token goes in each call; Google checks its scopes.
 What a call needs is decided here, from Google's tool names: reading runs; a draft runs unless
 the account holds drafts; every other change waits for approval (sending to more than 10
 people needs the name typed, as for any email connection). A tool this file doesn't know is a
-change. Each call is counted against the Google app's daily quota (services.google_quota); a
-call past it isn't sent, and the agent gets plain data with the time it resets.
+change. Google's own approval forms (before it sends, shares or deletes) are put to the owner
+too. Each call is counted per Google app (services.google_quota) and never stopped there: the
+app may be on Google's paid tier. When Google refuses a call for its limits, the agent gets
+plain data saying which limit and when it resets, not an error.
 
-REST, the app's own Google tools (adapters.google), is for accounts signed in before this and
-for what no AI drives; agents may use it until the end of Jan 31, 2027 (Pacific), and only on
-accounts signed in before Google's rules (`rest_for_agents`).
+REST, the app's own Google tools (adapters.google), is for what no AI drives; agents may use
+it until the end of Jan 31, 2027 (Pacific), and only on a computer set up before this version
+(`rest_on_this_computer`, decided once by migration 0049), as in Ringkeeper Connect.
 """
 
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 from zoneinfo import ZoneInfo
 
@@ -46,10 +48,10 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 # Agents on REST: until the end of Jan 31, 2027, Pacific time (Google's quota day).
 REST_CUTOFF = datetime(2027, 2, 1, tzinfo=PACIFIC)
 
-Product = Literal["gmail", "drive", "docs", "sheets", "slides", "calendar", "tasks"]
+Product = Literal["gmail", "drive", "docs", "sheets", "slides", "calendar", "chat", "tasks"]
 PRODUCTS: dict[str, str] = {
     "gmail": "Gmail", "drive": "Drive", "docs": "Docs", "sheets": "Sheets", "slides": "Slides",
-    "calendar": "Calendar", "tasks": "Tasks",
+    "calendar": "Calendar", "chat": "Chat", "tasks": "Tasks",
 }  # fmt: skip
 # Google's remote MCP servers (developers.google.com/workspace/guides/configure-mcp-servers).
 SERVERS = {p: f"https://{p}mcp.googleapis.com/mcp/v1" for p in PRODUCTS}
@@ -61,6 +63,7 @@ REACH: dict[str, tuple[str, ...]] = {
     "sheets": ("sheets_read", "sheets_write"),
     "slides": ("slides_read", "slides_write"),
     "calendar": ("calendar_read", "calendar_write"),
+    "chat": ("chat_read", "chat_write"),
     "tasks": ("tasks_read", "tasks_write"),
 }
 # Google's tools that only read (developers.google.com/workspace/guides/mcp-server-tools).
@@ -77,13 +80,17 @@ READS: dict[str, frozenset[str]] = {
                            "suggest_time"}),
     "tasks": frozenset({"get_task", "get_task_list", "list_tasks", "list_task_lists"}),
 }  # fmt: skip
+# A tool not listed above reads only if its name says so (Chat's and Tasks' lists change).
+READ_PREFIXES = ("get_", "list_", "search_", "read_")
+# The products whose listed reads are all there is: anything else there is a change.
+LISTED = frozenset({"gmail", "drive", "docs", "sheets", "slides", "calendar"})
 DRAFTS = frozenset({("gmail", "create_draft"), ("gmail", "update_draft")})
 SENDS = frozenset({("gmail", "send_message"), ("gmail", "reply"), ("gmail", "forward")})
 # How many requests one call counts as toward Google's daily quota (quota-pricing).
 WEIGHTS = {("gmail", "search_threads"): 10, ("gmail", "list_drafts"): 10}
 
 ProductArg = Annotated[Product, Field(description="Which Google product: gmail, drive, docs, "
-                                      "sheets, slides, calendar or tasks.")]  # fmt: skip
+                                      "sheets, slides, calendar, chat or tasks.")]  # fmt: skip
 ToolArg = Annotated[str, Field(description="Google's name for the tool, as google_tools lists it.")]
 Arguments = Annotated[dict[str, Any] | None, Field(
     description="The tool's arguments, as google_tools shows for that tool.")]  # fmt: skip
@@ -98,7 +105,34 @@ def weight(product: str, tool: str) -> int:
 
 
 def reads(product: str, tool: str) -> bool:
-    return tool in READS.get(product, frozenset())
+    if tool in READS.get(product, frozenset()):
+        return True
+    return product not in LISTED and tool.startswith(READ_PREFIXES)
+
+
+REST_SETTING = "google_workspace_rest"  # set once by migration 0049: was this install set up before
+_rest_here: bool | None = None
+
+
+def rest_on_this_computer() -> bool:
+    """Whether this install was set up before Google's own servers came here: only then may
+    agents use the app's own Workspace tools, until the end of Jan 31, 2027. A new install
+    starts on Google's servers. (Not written down, as after a test's reset: set up before.)"""
+    global _rest_here  # noqa: PLW0603 (read once: it's set once, when the app first updates)
+    if _rest_here is None:
+        from ringkeeper.db import session_scope  # noqa: PLC0415 (no database at import)
+        from ringkeeper.models import Setting  # noqa: PLC0415
+
+        with session_scope(commit=False) as session:
+            found = session.get(Setting, REST_SETTING)
+            _rest_here = found is None or bool((found.value or {}).get("on"))
+    return _rest_here
+
+
+def forget_rest_setting() -> None:
+    """Read it again next time (tests, and a restored backup)."""
+    global _rest_here  # noqa: PLW0603
+    _rest_here = None
 
 
 def rest_refusal(config: Mapping[str, Any], now: datetime | None = None) -> str | None:
@@ -108,7 +142,7 @@ def rest_refusal(config: Mapping[str, Any], now: datetime | None = None) -> str 
             "this Google account is on Google's own servers: use google_tools and call_google_tool"
         )
     moment = now or datetime.now(UTC)
-    if config.get("rest_for_agents") is False or moment >= REST_CUTOFF:
+    if moment >= REST_CUTOFF or not rest_on_this_computer():
         return (
             "Google's rules send AI agents to Google's own servers. The user can switch this "
             "account under Connections (Switch to Google's servers): it keeps its name and client"
@@ -140,20 +174,36 @@ def access_token(target: Target) -> str:
     return str(token)
 
 
-def _default_client(product: str, token: str) -> Client[Any]:
+def _default_client(product: str, token: str, target: Target | None = None) -> Client[Any]:
     transport = StreamableHttpTransport(
         SERVERS[product], headers={"Authorization": f"Bearer {token}"}
     )
-    return Client(transport, timeout=120)
+    # Google's own approval forms (before it sends, replies, forwards, shares or deletes) are
+    # put to the owner like any server's question (services.tool_questions).
+    asker = _asker(target) if target is not None else None
+    return Client(transport, timeout=120, elicitation_handler=asker)
 
 
-# Tests swap in a stand-in Google server.
-client_for: Callable[[str, str], Client[Any]] = _default_client
+def _asker(target: Target) -> Any:
+    from ringkeeper.adapters.mcp import asker  # noqa: PLC0415 (it imports much of the app)
+
+    return asker(target)
 
 
-def source(product: str) -> str:
+# Tests swap in a stand-in Google server: (product, token, target) -> a client.
+client_for: Callable[..., Client[Any]] = _default_client
+
+
+def whose(target: Target) -> str:
+    """The account as people read it ("Acme's Google (info@acme.example)")."""
+    return str(target.config.get("title") or target.config.get("email") or target.name)
+
+
+def source(product: str, target: Target | None = None) -> str:
+    """What each of Google's tools and answers is labelled with: Google's own, unchanged."""
     host = SERVERS[product].split("/")[2]
-    return f"Google's {PRODUCTS[product]} MCP server ({host})"
+    own = f"Google's own tool ({host}), passed through unchanged by Ringkeeper"
+    return f"{whose(target)}'s {PRODUCTS[product]}: {own}" if target else own
 
 
 async def google_tools(
@@ -164,16 +214,16 @@ async def google_tools(
     """List Google's own tools for a product on this account, as Google describes them
     (or one tool's arguments). Reading runs; a change waits for the user's approval."""
     _reaches(target, product)
-    async with client_for(product, access_token(target)) as client:
+    async with client_for(product, access_token(target), target) as client:
         listed = await client.list_tools()
     if name is not None:
         found = next((t for t in listed if t.name == name), None)
         if found is None:
             raise ToolError(f"Google's {PRODUCTS[product]} server has no tool '{name}'")
-        return {"from": source(product), "tool": found.name, "description": found.description,
-                "arguments": found.input_schema}  # fmt: skip
+        return {"from": source(product, target), "tool": found.name,
+                "description": found.description, "arguments": found.input_schema}  # fmt: skip
     return {
-        "from": source(product),
+        "from": source(product, target),
         "tools": [
             {"name": t.name, "description": (t.description or "").strip().split("\n")[0],
              "runs": "without asking" if reads(product, t.name) else "after the user approves"}
@@ -187,13 +237,20 @@ def _text(result: Any) -> str:
     return "\n".join(str(getattr(block, "text", "")) for block in blocks).strip()
 
 
-def throttled(product: str, resets_at: datetime, says: str = "") -> JSON:
-    """Google's daily quota for this product is used up: what the model gets instead."""
+def throttled(product: str, resets_at: datetime, says: str, target: Target | None = None) -> JSON:
+    """Google refused the call for its limits: what the model gets instead of an error, so it
+    waits rather than retries. Which limit, and when it resets."""
+    per_minute = "minute" in says.lower() or "rate limit" in says.lower()
+    limit = (
+        f"Google's per-minute limit for {PRODUCTS[product]}"
+        if per_minute
+        else f"Google's daily limit for {PRODUCTS[product]} on this Google app"
+    )
+    resets = datetime.now(UTC) + timedelta(minutes=1) if per_minute else resets_at
     return {
-        "from": source(product), "throttled": True,
-        "says": says or f"Today's Google {PRODUCTS[product]} quota for this Google app is used "
-        "up. Nothing was sent.",
-        "resets_at": resets_at.isoformat(),
+        "from": source(product, target), "throttled": True, "limit": limit,
+        "says": f"{limit} was reached, so Google didn't do this. {says}".strip(),
+        "resets_at": resets.isoformat(),
     }  # fmt: skip
 
 
@@ -209,24 +266,22 @@ async def call_google_tool(
 
     _reaches(target, product)
     app = str(target.config.get("app") or "")
+    # Counted, never stopped here: the Google app may be on Google's paid tier, where 5,000
+    # isn't the limit. Google says when one is reached (below).
     took = await google_quota.take(app, product, weight(product, name))
-    if took.refused:
-        return throttled(product, took.resets_at)
     try:
-        async with client_for(product, access_token(target)) as client:
+        async with client_for(product, access_token(target), target) as client:
             result = await client.call_tool(name, arguments or {}, raise_on_error=False)
     except Exception as error:
         if any(w in str(error).lower() for w in QUOTA_WORDS):
-            await google_quota.used_up(app, product)
-            return throttled(product, took.resets_at, f"Google said: {error}")
+            return throttled(product, took.resets_at, f"Google said: {error}", target)
         raise ToolError(f"Google's {PRODUCTS[product]} server didn't answer: {error}") from None
     text = _text(result)
     if result.is_error:
         if any(w in text.lower() for w in QUOTA_WORDS):
-            await google_quota.used_up(app, product)
-            return throttled(product, took.resets_at, f"Google said: {text[:500]}")
+            return throttled(product, took.resets_at, f"Google said: {text[:500]}", target)
         raise ToolError(f"Google's {PRODUCTS[product]} server said: {text or 'it failed'}")
-    answer: JSON = {"from": source(product), "tool": name, "text": text}
+    answer: JSON = {"from": source(product, target), "tool": name, "text": text}
     if result.structured_content is not None:
         answer["structured"] = result.structured_content
     if took.note:

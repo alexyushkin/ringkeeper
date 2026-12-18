@@ -297,11 +297,15 @@ def test_your_own_apps_chosen_actions_and_connect_s_own_tools(
         {"id": "google", "name": "Google", "kind": "local", "command": "ringkeeper-tools",
          "args": ["google"], "fields": {}}
     )  # fmt: skip
+    sent["clients"][0]["connections"].append(  # Google's own Gmail server, in Connect
+        {"id": "gmail", "name": "Gmail", "kind": "remote", "auth": "oauth",
+         "url": "https://gmailmcp.googleapis.com/mcp/v1", "oauthApp": "google:agency",
+         "fields": {}}
+    )  # fmt: skip
     sent["ownApps"] = [
         {"id": "google:agency", "vendor": "google", "name": "Agency Google",
          "clientId": "123-abc.apps.googleusercontent.com", "secret": "fake-google-secret-1",
-         "agentClientId": "456-agent.apps.googleusercontent.com",
-         "agentSecret": "fake-google-agent-secret"},
+         "agent": True},
         {"id": "hubspot:agency", "vendor": "hubspot", "name": "Agency HubSpot",
          "clientId": "1a2b3c4d-0000-0000-0000-000000000001", "secret": "fake-hubspot-secret-2"},
         {"id": "meta:agency", "vendor": "meta", "name": "Agency Meta",
@@ -324,12 +328,15 @@ def test_your_own_apps_chosen_actions_and_connect_s_own_tools(
     ]
     assert any("Agency HubSpot: add Ringkeeper's return address" in n for n in made["left"])
     assert any("Google (Ringkeeper has its own: add a Google account" in n for n in made["left"])
+    # Google's own servers aren't a plain web connection here: they're a Google account.
+    assert any("Gmail (Ringkeeper has its own: add the Google account" in n for n in made["left"])
     assert [a.client_id for a in google_oauth.list_apps(settings)] == [
         "123-abc.apps.googleusercontent.com"
     ]
-    # Its AI-agent client came too: accounts there can go on Google's own servers.
+    # Made for AI tools in Connect: here too, so its accounts go on Google's own servers.
     [google_app] = google_oauth.list_apps(settings)
-    assert google_app.agent_client_id == "456-agent.apps.googleusercontent.com"
+    assert google_app.made_for_ai
+    assert google_app.has_agent
     assert [a.name for a in developer_apps.list_apps(settings, "threads")] == [
         "Agency Meta (Threads)"
     ]

@@ -218,6 +218,17 @@ def _fresh_scrubber() -> Iterator[None]:
     scrub.clear()
 
 
+@pytest.fixture(autouse=True)
+def _google_rest_read_again() -> Iterator[None]:
+    """Whether this computer predates Google's own servers is read once per process: per
+    test here, since each test's database says so itself (adapters.google_mcp)."""
+    from ringkeeper.adapters import google_mcp  # noqa: PLC0415
+
+    google_mcp.forget_rest_setting()
+    yield
+    google_mcp.forget_rest_setting()
+
+
 @pytest.fixture(scope="session")
 def target_dsn(postgres_url: str) -> str:
     """A separate database standing in for a client's Supabase project."""

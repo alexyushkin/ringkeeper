@@ -35,7 +35,8 @@ rules_router = APIRouter(dependencies=[AdminDep, Depends(require_owner)])
 AccessKey = Literal[
     "mail_read", "mail_send", "mail_drafts", "mail_trash", "drive_files", "drive_read_all",
     "calendar_read", "calendar_write", "sheets_read", "sheets_write", "docs_read", "docs_write",
-    "slides_read", "slides_write", "tasks_read", "tasks_write", "search_console_read",
+    "slides_read", "slides_write", "chat_read", "chat_write", "tasks_read", "tasks_write",
+    "search_console_read",
     "analytics_read", "youtube_read", "youtube_upload", "youtube_manage", "youtube_analytics",
 ]  # fmt: skip
 
@@ -69,6 +70,7 @@ def app_status(session: SessionDep) -> dict[str, Any]:
                 "name": a.name,
                 "client_id": a.client_id,
                 "agent_client_id": a.agent_client_id or None,
+                "made_for_ai": a.made_for_ai,
                 "accounts": sum(1 for account in accounts if account["app"] == a.id),
             }
             for a in apps
@@ -122,12 +124,17 @@ class AppIn(Input):
     client_id: Annotated[str, Field(min_length=10, max_length=300)]
     client_secret: Annotated[str, Field(min_length=6, max_length=300, repr=False)]
     name: Annotated[str, Field(max_length=80)] | None = None
+    # Its client was made for AI tools ("Use this client for an AI-powered agent" ticked).
+    made_for_ai: bool = False
 
 
 @router.put("/app", dependencies=[RecentAuth])
 def save_app(data: AppIn, session: WriteSessionDep) -> dict[str, Any]:
     """The first app: set it up, or replace its client."""
-    google_oauth.save_app(get_settings(), data.client_id, data.client_secret, name=data.name)
+    google_oauth.save_app(
+        get_settings(), data.client_id, data.client_secret, name=data.name,
+        made_for_ai=data.made_for_ai,
+    )  # fmt: skip
     admin_audit.record(session, "secret.google_app", "stored the Google app", by="owner")
     return app_status(session)
 
@@ -144,8 +151,13 @@ def remove_app(session: WriteSessionDep) -> None:
 
 @router.post("/apps", status_code=201, dependencies=[RecentAuth])
 def add_app(data: AppIn, session: WriteSessionDep) -> dict[str, Any]:
-    """Another Google app: a client's own Google Cloud project, or one more 100 accounts."""
-    app = google_oauth.add_app(get_settings(), data.name or "", data.client_id, data.client_secret)
+    """Another Google app, for a client's own reasons: their Workspace admin trusts only an app
+    in their own Google Cloud project, their name on Google's sign-in page, or their data in
+    their own project. (Not for more quota or more accounts: Google's paid tier and Google's
+    app verification are for those.)"""
+    app = google_oauth.add_app(
+        get_settings(), data.name or "", data.client_id, data.client_secret, data.made_for_ai
+    )
     admin_audit.record(
         session, "secret.google_app", f"added the Google app {app.name} ({app.id})", by="owner"
     )

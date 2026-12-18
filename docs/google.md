@@ -11,26 +11,38 @@ support.google.com/cloud/answer/15549257).
 
 ## How Ringkeeper does it
 
-- Each Google app (an OAuth client in the owner's own Google Cloud project) can hold its
-  **AI-agent client**: a second client in the same project, a "Web application" marked for
-  AI agents, with the desktop app's fixed address as its redirect URI
-  (`http://127.0.0.1:<hooks port>/oauth/callback`). Google's MCP setup guide says a "Desktop
-  app" client doesn't work for its servers.
+- A Google app (an OAuth client in the owner's own Google Cloud project) reaches Google's
+  servers either because its own client was **made for AI tools** ("Use this client for an
+  AI-powered agent" ticked when it was made: Google can't add it later), as in Ringkeeper
+  Connect, or through an **AI-agent client** added to it: a second client in the same project,
+  marked that way. A "Desktop app" client works ("For single-user personal setups, you can
+  create a web, desktop, Android, or iOS client", Google's MCP configuration guide); a "Web
+  application" client works too, with the desktop app's fixed address as its redirect URI
+  (`http://127.0.0.1:<hooks port>/oauth/callback`).
 - A Google account signed in through it is **on Google's servers** (`route: mcp`). Agents
   see two tools, `google_tools` and `call_google_tool`: Google's own tools, by Google's own
-  names and descriptions, each answer saying which of Google's servers gave it. Nothing is
-  renamed (the terms bar hiding what a tool is). Ringkeeper still decides what waits for
-  approval: reading runs, a draft follows the account's setting, every other change asks.
+  names and descriptions, each labelled "{account}'s Gmail: Google's own tool, passed through
+  unchanged by Ringkeeper". Nothing is renamed (the terms bar hiding what a tool is). Ringkeeper
+  still decides what waits for approval: reading runs, a draft follows the account's setting,
+  every other change asks. Google's own approval forms (before it sends, replies, forwards,
+  shares or deletes, on its `/mcp/v1` servers) are put to the owner too, like any server's
+  question. Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat and Tasks.
 - **Switch to Google's servers**, on the account's page, signs the same account in through
   the AI-agent client: it keeps its name, client and Google app. Agents may use the app's own
-  (REST) tools on accounts from before until the end of **January 31, 2027, Pacific**; after
-  that, and on accounts added once an AI-agent client exists, they're refused with a plain
+  (REST) tools only on a computer set up before this version, and only until the end of
+  **January 31, 2027, Pacific**: decided once, when this version first runs, as in Ringkeeper
+  Connect. A new install starts on Google's servers. Otherwise they're refused with a plain
   message and the switch.
 - Google's free tier allows **5,000 requests a day per Cloud project per product**, and
   Gmail's `search_threads` and `list_drafts` count as 10. Ringkeeper counts them per Google
-  app, per product, per Google quota day (midnight Pacific), warns from 80%, and past the
-  limit sends nothing: the agent gets plain data with the time it resets. A big client is
-  best on a Google app of its own.
+  app, per product, per Google quota day (midnight Pacific) and warns from 80%, but never
+  stops a call by its own count: the app may be on Google's paid tier. When Google refuses a
+  call for its limits (HTTP 429, or a result that says so), the agent gets plain data saying
+  which limit and when it resets, so it waits instead of retrying. More quota is Google's
+  paid tier, on the same Google Cloud project.
+- Every gateway tool result names its client, connection and product in its MCP `_meta`
+  (`"ringkeeper/source"`), with `"workspace": true` for Workspace data, errors and throttling
+  included, so Ringkeeper Board can keep Workspace content no more than 30 days.
 
 ## What stays on the app's own (REST) tools, and why
 
@@ -56,4 +68,7 @@ servers too: it searches recent mail every 10 minutes (each search counts as 10 
   on it will need the same move.
 - Google's Gmail server has no attachment tool and no way to delete a draft (so a draft
   made there can't be undone here), and Docs has no create.
-- Chat isn't offered yet: its writes need a Chat app set up in the project.
+- Chat: reading works; sending needs a Chat app set up in the project (Google's rule).
+- A client's Google server connections from Ringkeeper Connect come over as a note to add
+  the Google account here (through the app made for AI tools, which comes over), not as plain
+  web connections; their sign-in itself doesn't come over yet.

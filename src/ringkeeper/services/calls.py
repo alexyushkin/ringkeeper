@@ -64,6 +64,7 @@ from ringkeeper.services import (
     agents,
     audit,
     bindings,
+    call_source,
     clients,
     continuations,
     decisions,
@@ -245,7 +246,8 @@ def authorize(session: Session, call: ToolCall, spec: ToolSpec) -> Authorized:
         base_url=instance.base_url,
         secret_ref=instance.secret_ref,
         preapproved=call.tool in binding.preapproved_writes,
-        config=dict(instance.config or {}),
+        # Its title too, as people read it ("Acme's Google"): what a tool labels itself with.
+        config={**({"title": instance.title} if instance.title else {}), **(instance.config or {})},
         scope=dict(binding.scope or {}),
     )
 
@@ -342,6 +344,7 @@ def _target(vault: Vault, adapter: Adapter, auth: Authorized, project: str | Non
             "in again under Connections"
         ) from None
     secret.also_scrub(*adapter.secret_fragments(secret.reveal()))
+    call_source.note_connection(auth.instance, adapter.service, secret.reveal())  # Gmail?
     return Target(
         auth.instance, auth.env, auth.base_url, secret, auth.config, project, dict(auth.scope)
     )
@@ -630,6 +633,7 @@ async def run_call(call: ToolCall, vault: Vault) -> JSON:
     the one chosen in the app."""
     if call.client:
         call = await anyio.to_thread.run_sync(_named_or_refuse, call)
+    call_source.note_project(call.caller.project)  # whose client the result says it is
     result = await _run_checked(call, vault)
     if call.caller.named:
         from ringkeeper.services import passes  # noqa: PLC0415 (passes reaches projects)
@@ -644,6 +648,7 @@ async def _run_checked(call: ToolCall, vault: Vault) -> JSON:
     adapter = ADAPTERS[call.service]
     spec = adapter.tool(call.tool)
     auth = await anyio.to_thread.run_sync(_authorize_or_refuse, call, spec)
+    call_source.note_connection(auth.instance)
     call = replace(call, instance=auth.instance)
     try:
         call = replace(call, args=narrowed(call, spec, auth))

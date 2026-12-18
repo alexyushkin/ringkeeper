@@ -7,11 +7,12 @@ import asyncio
 import json
 import time
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from fastmcp import Client, FastMCP
+from fastmcp import Client, Context, FastMCP
+from mcp import types as mcp_types
 from sqlalchemy import select
 
 from ringkeeper.adapters import google, google_mcp
@@ -20,7 +21,7 @@ from ringkeeper.calls import Caller, ToolCall
 from ringkeeper.config import get_settings
 from ringkeeper.db import session_scope
 from ringkeeper.errors import RuleViolationError
-from ringkeeper.models import Env, GoogleQuota, InstanceType
+from ringkeeper.models import Env, GoogleQuota, InstanceType, Setting
 from ringkeeper.services import (
     agents,
     google_connections,
@@ -90,7 +91,7 @@ class FakeGoogle:
             }],
         })  # fmt: skip
 
-    def client(self, product: str, token: str) -> Client[Any]:
+    def client(self, product: str, token: str, target: Any = None) -> Client[Any]:
         self.tokens.append(token)
         return Client({"gmail": self.gmail, "drive": self.drive}[product])
 
@@ -120,6 +121,7 @@ def fake(database_url: str, monkeypatch: pytest.MonkeyPatch) -> FakeGoogle:
     with session_scope() as session:
         make_project(session, "acme-web")
         make_instance(session, "acme-info", type=InstanceType.GOOGLE, secret_ref=INFO_REF,
+                      title="Acme's Google (info@acme.example)",
                       config={"email": "info@acme.example", "access": ACCESS, "app": app.id,
                               "route": "mcp"})  # fmt: skip
         old = {"email": "old@acme.example", "access": ACCESS, "app": app.id}
@@ -142,14 +144,17 @@ def call(tool: str, instance: str, **args: Any) -> Any:
 
 def test_google_s_tools_are_listed_and_called_as_google_s(fake: FakeGoogle) -> None:
     listed = call("google_tools", "acme-info", product="gmail")
-    assert listed["from"] == "Google's Gmail MCP server (gmailmcp.googleapis.com)"
+    assert listed["from"] == (
+        "Acme's Google (info@acme.example)'s Gmail: Google's own tool (gmailmcp.googleapis.com), "
+        "passed through unchanged by Ringkeeper"
+    )
     runs = {t["name"]: t["runs"] for t in listed["tools"]}
     assert runs == {"search_threads": "without asking", "send_message": "after the user approves",
                     "create_draft": "after the user approves"}  # fmt: skip
     fake.arrive("m1", "Anna <anna@northwind.example>", "Re: the proposal")
     found = call("call_google_tool", "acme-info", product="gmail", name="search_threads",
                  arguments={"query": "newer_than:1d"})  # fmt: skip
-    assert found["from"].startswith("Google's Gmail MCP server")
+    assert "Gmail: Google's own tool" in found["from"]
     assert found["structured"]["threads"][0]["id"] == "t-m1"
     assert set(fake.tokens) == {"a-agent"}  # the account's AI-agent sign-in, nothing else
 
@@ -188,14 +193,26 @@ def test_a_product_the_account_wasnt_given_is_refused(fake: FakeGoogle) -> None:
 # --- The app's own tools, for agents, until Google's date ---
 
 
-def test_rest_for_agents_closes_at_the_end_of_jan_31_pacific() -> None:
+def test_rest_for_agents_closes_at_the_end_of_jan_31_pacific(fake: FakeGoogle) -> None:
+    del fake
     legacy = {"access": ACCESS}
     last_minute = datetime(2027, 1, 31, 23, 59, tzinfo=PACIFIC)
     assert google_mcp.rest_refusal(legacy, last_minute) is None
     after = datetime(2027, 2, 1, 0, 0, tzinfo=PACIFIC)
     assert "Switch to Google's servers" in str(google_mcp.rest_refusal(legacy, after))
-    new_setup = {"access": ACCESS, "rest_for_agents": False}
-    assert google_mcp.rest_refusal(new_setup, last_minute) is not None
+
+
+@pytest.mark.parametrize(("before", "allowed"), [(True, True), (False, False)])
+def test_rest_for_agents_is_only_for_a_computer_set_up_before(
+    fake: FakeGoogle, before: bool, allowed: bool
+) -> None:
+    """As in Ringkeeper Connect: decided once, when this version first runs (migration 0049)."""
+    del fake
+    with session_scope() as session:
+        session.merge(Setting(key=google_mcp.REST_SETTING, value={"on": before}))
+    google_mcp.forget_rest_setting()
+    last_minute = datetime(2027, 1, 31, 23, 59, tzinfo=PACIFIC)
+    assert (google_mcp.rest_refusal({"access": ACCESS}, last_minute) is None) is allowed
 
 
 def test_until_then_an_older_account_still_works_for_agents(
@@ -219,14 +236,13 @@ def test_the_quota_counts_per_app_and_product_and_warns_at_80(fake: FakeGoogle) 
     with session_scope() as session:
         took = google_quota.take_now(session, app, "gmail", 10, noon)
         assert took.note is not None
-        assert "4,000 of today's 5,000 Google Gmail requests" in took.note
+        assert "4,000 of today's free 5,000 Google Gmail requests" in took.note
         drive = google_quota.take_now(session, app, "drive", 1, noon)
         assert drive.note is None  # each product has its own 5,000
 
 
-def test_past_the_quota_nothing_is_sent_and_the_model_hears_when_it_resets(
-    fake: FakeGoogle,
-) -> None:
+def test_past_the_free_quota_calls_still_go_and_say_so(fake: FakeGoogle) -> None:
+    """Counted, never stopped: the Google app may be on Google's paid tier. Google decides."""
     with session_scope(commit=False) as session:
         app = str(instances.get_instance(session, "acme-info").config["app"])
     now = datetime.now(UTC)
@@ -235,9 +251,9 @@ def test_past_the_quota_nothing_is_sent_and_the_model_hears_when_it_resets(
                                 used=google_quota.LIMIT - 5))  # fmt: skip
     answer = call("call_google_tool", "acme-info", product="gmail", name="search_threads",
                   arguments={"query": "x"})  # fmt: skip
-    assert answer["throttled"] is True
-    assert answer["resets_at"] == google_quota.resets_at(now).isoformat()
-    assert fake.tokens == []  # not sent to Google
+    assert "throttled" not in answer
+    assert "past Google's free 5,000" in answer["quota"]
+    assert fake.tokens == ["a-agent"]  # it went to Google
 
 
 def test_google_s_own_throttling_reaches_the_model_as_plain_data(fake: FakeGoogle) -> None:
@@ -245,11 +261,9 @@ def test_google_s_own_throttling_reaches_the_model_as_plain_data(fake: FakeGoogl
     answer = call("call_google_tool", "acme-info", product="gmail", name="search_threads",
                   arguments={"query": "x"})  # fmt: skip
     assert answer["throttled"] is True
+    assert answer["limit"] == "Google's daily limit for Gmail on this Google app"
     assert "Google said" in answer["says"]
-    with session_scope(commit=False) as session:
-        app = str(instances.get_instance(session, "acme-info").config["app"])
-        used = google_quota.today(session)[app]["gmail"]
-    assert used == google_quota.LIMIT  # nothing more until it resets
+    assert answer["resets_at"] == google_quota.resets_at(datetime.now(UTC)).isoformat()
 
 
 def test_the_quota_day_resets_at_midnight_pacific() -> None:
@@ -359,3 +373,160 @@ def test_a_gmail_routine_on_google_s_servers_runs_once_on_new_mail(fake: FakeGoo
     assert tick(start + timedelta(minutes=3)) == []  # every 10 minutes there, not 2
     assert tick(start + timedelta(minutes=11)) == ["m1"]  # its own mail isn't news
     assert tick(start + timedelta(minutes=22)) == []  # once
+
+
+# --- Like Ringkeeper Connect ---
+
+
+def test_an_app_made_for_ai_tools_signs_in_through_its_own_client() -> None:
+    """Connect's Google apps marked for AI tools are one client: so here."""
+    settings = get_settings()
+    app = google_oauth.add_app(settings, "Initech Cloud", "11-ai.apps.googleusercontent.com", "s",
+                               made_for_ai=True)  # fmt: skip
+    assert app.has_agent
+    url = google_oauth.start(settings, "http://127.0.0.1:17845/oauth/callback", ["mail_read"],
+                             {}, app.id, agent=True)  # fmt: skip
+    assert parse_qs(urlsplit(url).query)["client_id"] == ["11-ai.apps.googleusercontent.com"]
+    with pytest.raises(RuleViolationError, match="made for AI tools already"):
+        google_oauth.set_agent_client(settings, app.id, "12-x.apps.googleusercontent.com", "s")
+
+
+def test_chat_and_tasks_read_only_by_name() -> None:
+    assert google_mcp.reads("chat", "list_messages")
+    assert google_mcp.reads("tasks", "search_tasks")
+    assert not google_mcp.reads("chat", "send_message")
+    assert not google_mcp.reads("gmail", "list_secret_things")  # Gmail's reads are listed
+
+
+def test_google_s_own_approval_form_is_put_to_the_owner(
+    fake: FakeGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Google's /mcp/v1 asks before it sends: the owner answers, like any server's question."""
+    from ringkeeper.adapters.base import Target  # noqa: PLC0415
+    from ringkeeper.services import tool_questions  # noqa: PLC0415
+
+    sure = {"type": "object", "properties": {"sure": {"type": "boolean", "title": "Sure?"}},
+            "required": ["sure"]}  # fmt: skip
+
+    @fake.gmail.tool
+    async def forward(ctx: Context, to: str) -> str | mcp_types.InputRequiredResult:
+        """Forward a message (Google asks first, as its /mcp/v1 servers do)."""
+        answers = ctx.input_responses
+        if not answers:
+            ask = mcp_types.ElicitRequest(params=mcp_types.ElicitRequestFormParams(
+                message=f"Forward this message to {to}?", requested_schema=sure))  # fmt: skip
+            return mcp_types.InputRequiredResult(input_requests={"confirm": ask})
+        return str(cast(Any, answers["confirm"]).action)
+
+    asked: list[str] = []
+
+    async def owner_answers(title: str, project: Any, message: str, *rest: Any, **kw: Any) -> Any:
+        asked.append(f"{title}: {message}")
+        return tool_questions.Outcome("accept", {"sure": True})
+
+    monkeypatch.setattr(tool_questions, "ask", owner_answers)
+    real = fake.client
+
+    def with_asker(product: str, token: str, target: Any = None) -> Client[Any]:
+        client = real(product, token, target)
+        return Client(client.transport, elicitation_handler=google_mcp._asker(target))  # pyright: ignore[reportPrivateUsage]
+
+    monkeypatch.setattr(google_mcp, "client_for", with_asker)
+    target = Target("acme-info", Env.DEV, None, get_vault().resolve(INFO_REF),
+                    {"title": "Acme's Google", "access": ACCESS, "route": "mcp",
+                     "app": "acme-s-google-cloud"}, project="acme-web")  # fmt: skip
+    done = asyncio.run(google_mcp.call_google_tool(target, "gmail", "forward",
+                                                   {"to": "anna@northwind.example"}))  # fmt: skip
+    assert done["text"] == "accept"
+    assert asked == ["Acme's Google: Forward this message to anna@northwind.example?"]
+
+
+# --- Where each result came from (services.call_source): the Board's 30-day rule ---
+
+
+def through_the_gateway(
+    monkeypatch: pytest.MonkeyPatch, tool: str, **args: Any
+) -> mcp_types.CallToolResult:
+    """One call over MCP, as an agent makes it, through every middleware."""
+    from ringkeeper.adapters import ADAPTERS  # noqa: PLC0415
+    from ringkeeper.gateway import app as gateway_app  # noqa: PLC0415
+
+    caller = Caller("acme-web", "session-1", "token-1")
+    monkeypatch.setattr(gateway_app, "current_caller", lambda: caller)
+    server = gateway_app.build_server(ADAPTERS[InstanceType.GOOGLE], get_vault())
+
+    async def go() -> mcp_types.CallToolResult:
+        async with Client(server) as client:
+            answer = await client.call_tool_mcp(tool, args)
+        return answer
+
+    return asyncio.run(go())
+
+
+def source_of(answer: mcp_types.CallToolResult) -> dict[str, Any]:
+    meta = answer.meta or {}
+    return cast(dict[str, Any], meta["ringkeeper/source"])
+
+
+ACME_GMAIL = {"client": "acme", "connection": "acme-info", "product": "gmail", "workspace": True}
+
+
+def test_a_result_says_whose_google_workspace_data_it_is(
+    fake: FakeGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = through_the_gateway(monkeypatch, "call_google_tool", instance="acme-info",
+                                 product="gmail", name="search_threads",
+                                 arguments={"query": "invoice"})  # fmt: skip
+    assert not answer.is_error
+    assert source_of(answer) == ACME_GMAIL
+    assert fake.tokens == ["a-agent"]
+
+
+def test_google_s_throttling_says_where_it_came_from_too(
+    fake: FakeGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake.busy = True
+    answer = through_the_gateway(monkeypatch, "call_google_tool", instance="acme-info",
+                                 product="gmail", name="search_threads",
+                                 arguments={"query": "x"})  # fmt: skip
+    assert "throttled" in json.dumps(answer.structured_content)
+    assert source_of(answer) == ACME_GMAIL
+
+
+def test_errors_and_refusals_say_where_they_came_from(
+    fake: FakeGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    del fake
+    refused = through_the_gateway(monkeypatch, "call_google_tool", instance="nope",
+                                  product="drive", name="search_files", arguments={})  # fmt: skip
+    assert refused.is_error
+    assert source_of(refused) == {"client": "acme", "connection": None, "product": "drive",
+                                  "workspace": True}  # fmt: skip
+    wrong = through_the_gateway(
+        monkeypatch, "call_google_tool", instance="acme-info", product="gmail"
+    )  # no tool named: the arguments don't fit
+    assert wrong.is_error
+    assert source_of(wrong)["workspace"] is True
+    # Ringkeeper's own Google tools, before February: Gmail all the same.
+    old = through_the_gateway(monkeypatch, "search_mail", instance="acme-old", query="x")
+    assert source_of(old)["product"] == "gmail"
+    assert source_of(old)["workspace"] is True
+
+
+@pytest.mark.parametrize(
+    ("service", "tool", "args", "said"),
+    [
+        (InstanceType.GOOGLE, "google_tools", {"product": "calendar"}, ("calendar", True)),
+        (InstanceType.GOOGLE, "read_doc", {}, ("docs", True)),
+        (InstanceType.GOOGLE, "analytics_report", {}, ("analytics", False)),
+        (InstanceType.GMAIL, "search_mail", {}, ("gmail", True)),
+        (InstanceType.SUPABASE, "run_sql", {}, ("supabase", False)),
+        (None, "about", {}, ("ringkeeper", False)),
+    ],
+)
+def test_which_products_are_workspace_data(
+    service: InstanceType | None, tool: str, args: dict[str, Any], said: tuple[str, bool]
+) -> None:
+    from ringkeeper.services import call_source  # noqa: PLC0415
+
+    assert call_source.product_of(service, tool, args) == said

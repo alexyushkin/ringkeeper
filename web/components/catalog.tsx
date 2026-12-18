@@ -271,6 +271,11 @@ const SIGN_IN_WORDS: Record<string, string[]> = {
 
 // Services with no logo in lib/client/logos or public/logos: their initials on their color.
 const MARKS: Record<string, [string, string, string]> = {
+  // Google's own: letters, not Google's logos (no Google mark anywhere, by the owner's rule).
+  google: ["G", "#475569", "#fff"],
+  gmail: ["M", "#475569", "#fff"],
+  google_ads: ["Ad", "#475569", "#fff"],
+  gcloud: ["GC", "#475569", "#fff"],
   browser: ["PW", "#2ead33", "#fff"], // Playwright: its initials on its green
   twilio: ["T", "#f22f46", "#fff"],
   slack: ["S", "#4a154b", "#fff"], // a client's Slack workspace: initials until its brand terms are settled

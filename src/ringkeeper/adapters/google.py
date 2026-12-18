@@ -133,7 +133,9 @@ def config_access(target: Target) -> list[str]:
     return [str(a) for a in cast(list[Any], target.config.get("access") or [])]
 
 
-WORKSPACE = ("mail_", "drive_", "calendar_", "sheets_", "docs_", "slides_", "tasks_")
+WORKSPACE = (
+    "mail_", "drive_", "calendar_", "sheets_", "docs_", "slides_", "chat_", "tasks_",
+)  # fmt: skip
 
 
 def _need(target: Target, *keys: str) -> None:

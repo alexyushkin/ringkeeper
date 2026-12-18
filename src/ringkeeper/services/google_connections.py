@@ -169,11 +169,9 @@ def _store(
             secret_ref=ref, owner=owner,
             config={
                 "email": email, "access": granted, "source": "signin", "app": found.app,
-                # Since Google's agent rules: a sign-in through the app's own client is for the
-                # app itself once there's an AI-agent client to move to; until then agents
-                # may use it, like accounts from before, until the end of Jan 31, 2027.
+                # Whether agents may still use the app's own tools on it is the computer's
+                # (adapters.google_mcp.rest_refusal), not the account's.
                 "route": ROUTE_MCP if found.agent else ROUTE_REST,
-                "rest_for_agents": not found.agent and not _has_agent_client(settings, found.app),
             },
             shared=shared, all_projects=shared and bool(connection.get("all_projects")),
         ),
@@ -194,11 +192,6 @@ def _store(
             instance=name,
         )  # fmt: skip
     return name
-
-
-def _has_agent_client(settings: Settings, app_id: str) -> bool:
-    app = google_oauth.load_app(settings, app_id)
-    return app is not None and app.has_agent
 
 
 def app_of(instance: Instance, first: str | None) -> str | None:

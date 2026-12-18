@@ -2,10 +2,12 @@
 Google Cloud project), per product, per Google quota day, which starts at midnight Pacific.
 
 Google's free tier allows 5,000 requests a day per project per product, and a few tools
-count as several (adapters.google_mcp.WEIGHTS). A call that would go past it isn't sent: the
-agent gets plain data saying so and when it resets. From 80% each answer says how much is
-left, and each client's Google accounts show it (the quota is the project's, so one busy
-client can use up another's: a big client is best on a Google app of its own).
+count as several (adapters.google_mcp.WEIGHTS). The count is shown, never enforced: a project
+may be on Google's paid tier, where that isn't the limit, and Google itself says when a limit
+is reached (the agent then gets plain data saying which, and when it resets). From 80% each
+answer says how much of the free 5,000 is used, and each client's Google accounts show it (the
+quota is the project's, shared by every account on it; more is Google's paid tier, on the
+same project).
 """
 
 import asyncio
@@ -44,7 +46,6 @@ def resets_at(moment: datetime) -> datetime:
 
 @dataclass(frozen=True)
 class Took:
-    refused: bool
     used: int
     resets_at: datetime
     note: str | None = None
@@ -56,25 +57,30 @@ def _note(product: str, used: int, at: datetime) -> str | None:
     if used < LIMIT * WARN_AT:
         return None
     when = at.astimezone(_pacific()).strftime("%H:%M")
+    named = PRODUCTS.get(product, product)
+    if used > LIMIT:
+        return (
+            f"{used:,} Google {named} requests today for this Google app: past Google's free "
+            f"{LIMIT:,}. Fine if the app is on Google's paid tier; if not, Google will refuse "
+            f"calls until midnight Pacific ({when} there now)."
+        )
     return (
-        f"{used:,} of today's {LIMIT:,} Google {PRODUCTS.get(product, product)} requests for "
-        f"this Google app are used; it starts again at midnight Pacific ({when} there now)."
+        f"{used:,} of today's free {LIMIT:,} Google {named} requests for this Google app are "
+        f"used; it starts again at midnight Pacific ({when} there now)."
     )
 
 
 def take_now(session: Session, app: str, product: str, weight: int, now: datetime) -> Took:
-    """Count a call, if it fits in today's quota."""
+    """Count a call (never refused here: Google decides)."""
     sql.lock(session, PACIFIC_LOCK)
     day = day_of(now)
     row = session.get(GoogleQuota, (app, product, day))
     if row is None:
         row = GoogleQuota(app=app, product=product, day=day, used=0)
         session.add(row)
-    if row.used + weight > LIMIT:
-        return Took(True, row.used, resets_at(now))
     row.used += weight
     session.flush()
-    return Took(False, row.used, resets_at(now), _note(product, row.used, now))
+    return Took(row.used, resets_at(now), _note(product, row.used, now))
 
 
 def _take(app: str, product: str, weight: int, now: datetime) -> Took:
@@ -84,22 +90,6 @@ def _take(app: str, product: str, weight: int, now: datetime) -> Took:
 
 async def take(app: str, product: str, weight: int, now: datetime | None = None) -> Took:
     return await asyncio.to_thread(_take, app, product, weight, now or datetime.now(UTC))
-
-
-def _used_up(app: str, product: str, now: datetime) -> None:
-    with session_scope() as session:
-        sql.lock(session, PACIFIC_LOCK)
-        day = day_of(now)
-        row = session.get(GoogleQuota, (app, product, day))
-        if row is None:
-            session.add(GoogleQuota(app=app, product=product, day=day, used=LIMIT))
-        else:
-            row.used = LIMIT
-
-
-async def used_up(app: str, product: str, now: datetime | None = None) -> None:
-    """Google said the quota is used up (its count may differ from ours): stop until reset."""
-    await asyncio.to_thread(_used_up, app, product, now or datetime.now(UTC))
 
 
 def today(session: Session, now: datetime | None = None) -> dict[str, dict[str, int]]:
