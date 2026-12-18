@@ -420,6 +420,19 @@ class TriggerEvent(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
 
+class GoogleQuota(Base):
+    """Requests to Google's Workspace MCP servers, per Google app (its Cloud project), per
+    product, per Google quota day (Pacific). Google allows 5,000 a day per project per
+    product on its free tier; some tools count as several (adapters.google_mcp.WEIGHTS)."""
+
+    __tablename__ = "google_quota"
+
+    app: Mapped[str] = mapped_column(Text, primary_key=True)
+    product: Mapped[str] = mapped_column(Text, primary_key=True)
+    day: Mapped[str] = mapped_column(Text, primary_key=True)  # YYYY-MM-DD, Pacific
+    used: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+
+
 class TriggerCursor(TimestampMixin, Base):
     """Where a source's last look at one connection left off (a Gmail history id, the last
     Stripe event): every routine watching the same thing shares it. It starts at "now"."""

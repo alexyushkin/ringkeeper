@@ -35,7 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ringkeeper.adapters import ADAPTERS, vendor
+from ringkeeper.adapters import ADAPTERS, google_mcp, vendor
 from ringkeeper.adapters.base import JSON, ToolKind
 from ringkeeper.adapters.vendor_spec import READ
 from ringkeeper.calls import Caller, ToolCall
@@ -60,6 +60,7 @@ if TYPE_CHECKING:
     from ringkeeper.services.routines import Started
 
 EVERY_MINUTES = 2  # how often a watch looks, unless a routine says otherwise
+MCP_GMAIL_MINUTES = 10  # Gmail on Google's own servers: each look counts as 10
 MIN_MINUTES, MAX_MINUTES = 1, 60
 TIMEOUT_SECONDS = 60.0
 CLOCKS = timedelta(minutes=1)  # the service's clock and ours may differ this much
@@ -70,11 +71,18 @@ SEARCH_MATCHES = "_search_matches"  # Gmail: the routines whose own search found
 
 
 def every(config: Mapping[str, Any]) -> timedelta:
+    """How often a watch looks: the routine's own choice, or 2 minutes. Gmail on Google's
+    own servers: 10, since each look there counts as 10 of Google's daily 5,000."""
     given = config.get("every_minutes")
+    default = (
+        MCP_GMAIL_MINUTES
+        if config.get("_route") == "mcp" and config.get("source") == "gmail"
+        else EVERY_MINUTES
+    )
     try:
-        minutes = EVERY_MINUTES if given is None else int(given)
+        minutes = default if given is None else int(given)
     except (TypeError, ValueError):
-        minutes = EVERY_MINUTES
+        minutes = default
     return timedelta(minutes=min(max(minutes, MIN_MINUTES), MAX_MINUTES))
 
 
@@ -124,6 +132,18 @@ def client_of(session: Session, project: Project, connection: str) -> str | None
     return clients.key(instance.owner) if not instance.shared else clients.key(project.owner)
 
 
+def route_of(session: Session, connection: str) -> dict[str, str]:
+    """A Google account's route (Google's own servers, or the app's own tools) and address:
+    how a watch on it reads, and its own mail (sources.gmail). Nothing for other kinds."""
+    if not connection:
+        return {}
+    instance = session.scalar(select(Instance).where(Instance.name == connection))
+    if instance is None or instance.type is not InstanceType.GOOGLE:
+        return {}
+    config = instance.config or {}
+    return {"_route": str(config.get("route") or "rest"), "_email": str(config.get("email") or "")}
+
+
 def watch_key(routine: Routine) -> tuple[str, str, str] | None:
     config = dict(routine.event or {})
     source = SOURCES.get(str(config.get("source")))
@@ -156,21 +176,23 @@ def due_watches(session: Session, settings: Settings, now: datetime) -> list[Wat
         grouped.setdefault((client, *key), []).append(routine)
     watches: list[Watch] = []
     for (client, source, connection, scope), watching in grouped.items():
+        on = route_of(session, connection)
         row = session.scalar(
             select(TriggerCursor).where(
                 TriggerCursor.client == client, TriggerCursor.source == source,
                 TriggerCursor.connection == connection, TriggerCursor.scope == scope,
             )
         )  # fmt: skip
-        interval = min(every(r.event or {}) for r in watching)
+        interval = min(every({**(r.event or {}), **on}) for r in watching)
         if row is not None and row.polled_at is not None and now - row.polled_at < interval:
             continue
         first = sorted(watching, key=lambda r: r.created_at)[0]
         watches.append(
             Watch(
                 client, source, connection, scope, first.project.name, first.id,
-                dict(first.event or {}), dict(row.cursor) if row is not None else None,
-                _seed(watching), tuple(Watcher(r.id, dict(r.event or {})) for r in watching),
+                {**(first.event or {}), **on},
+                dict(row.cursor) if row is not None else None,
+                _seed(watching), tuple(Watcher(r.id, {**(r.event or {}), **on}) for r in watching),
                 (client, source, connection, scope) not in refused,
             )
         )  # fmt: skip
@@ -213,6 +235,8 @@ def only_reads(kind: InstanceType, tool: str, args: Mapping[str, Any]) -> bool:
     if kind is InstanceType.VENDOR and tool == "call_operation":
         found = vendor.operation(str(args.get("operation") or ""))
         return found is not None and found[1].level == READ
+    if kind is InstanceType.GOOGLE and tool == "call_google_tool":  # Google's own servers
+        return google_mcp.reads(str(args.get("product") or ""), str(args.get("name") or ""))
     return ADAPTERS[kind].tool(tool).kind is ToolKind.READ
 
 

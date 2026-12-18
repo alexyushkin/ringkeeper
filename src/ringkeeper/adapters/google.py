@@ -38,7 +38,7 @@ from urllib.parse import quote
 import httpx2
 from pydantic import Field
 
-from ringkeeper.adapters import extract, files, mail_text, rest
+from ringkeeper.adapters import extract, files, google_mcp, mail_text, rest
 from ringkeeper.adapters.base import (
     JSON,
     Adapter,
@@ -133,8 +133,16 @@ def config_access(target: Target) -> list[str]:
     return [str(a) for a in cast(list[Any], target.config.get("access") or [])]
 
 
+WORKSPACE = ("mail_", "drive_", "calendar_", "sheets_", "docs_", "slides_", "tasks_")
+
+
 def _need(target: Target, *keys: str) -> None:
-    """Refuses before calling Google when the connection wasn't given this access."""
+    """Refuses before calling Google when the connection wasn't given this access, and a
+    Workspace tool when Google's rules send agents to its own servers for this account."""
+    if any(k.startswith(WORKSPACE) for k in keys) and (
+        why := google_mcp.rest_refusal(target.config)
+    ):
+        raise ToolError(why)
     if not set(keys) & set(config_access(target)):
         from ringkeeper.services.google_oauth import ACCESS  # noqa: PLC0415 (no cycle at import)
 
@@ -1356,6 +1364,9 @@ async def delete_comment(target: Target, comment_id: CommentId) -> JSON:
 
 # Which accesses each tool can use (any one of them).
 NEEDS: dict[str, tuple[str, ...]] = {
+    # Google's own servers: any Workspace access reaches its product (adapters.google_mcp).
+    "google_tools": tuple(dict.fromkeys(k for keys in google_mcp.REACH.values() for k in keys)),
+    "call_google_tool": tuple(dict.fromkeys(k for keys in google_mcp.REACH.values() for k in keys)),
     "search_mail": ("mail_read",),
     "mail_changes": ("mail_read",),
     "read_mail": ("mail_read",),
@@ -1396,12 +1407,18 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "delete_comment": ("youtube_manage",),
 }
 SCHEDULED = frozenset({"upload_video", "set_video_privacy"})
+MCP_TOOLS = frozenset(t.name for t in google_mcp.TOOLS)
 
 
 def _offered(config: JSON, tool: str) -> bool:
     """Whether an account given this access can use the tool (the others aren't listed)."""
+    on_mcp = google_mcp.route(config) == google_mcp.ROUTE_MCP
+    if tool in MCP_TOOLS:
+        return on_mcp
     wanted = NEEDS.get(tool)
     given = {str(a) for a in cast(list[Any], config.get("access") or [])}
+    if on_mcp and wanted is not None and any(w.startswith(WORKSPACE) for w in wanted):
+        return False  # on Google's servers: its own tools instead
     return wanted is None or bool(set(wanted) & given)
 
 
@@ -1439,7 +1456,7 @@ ADAPTER = Adapter(
             upload_video, edit_video, set_video_privacy, delete_video, reply_to_comment,
             delete_comment,
         )
-    ),
+    ) + google_mcp.TOOLS,
     secret_fragments=secret_fragments,
     offers=_offered,
 )  # fmt: skip

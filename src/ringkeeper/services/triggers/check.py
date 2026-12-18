@@ -59,6 +59,7 @@ def watched(session: Session, settings: Any, routine: Routine) -> Watched:
     from ringkeeper.services import routines  # noqa: PLC0415 (it imports this module's package)
 
     config = dict(routine.event or {})
+    config.update(pipeline.route_of(session, str(config.get("connection") or "")))
     client = pipeline.client_of(session, routine.project, str(config.get("connection") or ""))
     blocked = routines.blocked(session, settings, routine)
     open_hours = hours.of(config)

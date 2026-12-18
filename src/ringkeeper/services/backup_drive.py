@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from ringkeeper.adapters import google, rest
 from ringkeeper.adapters.base import Target, ToolError
+from ringkeeper.config import get_settings
 from ringkeeper.errors import RingkeeperError, RuleViolationError
 from ringkeeper.models import Instance, InstanceType, Setting
 from ringkeeper.services import clients, google_oauth, jobs
@@ -124,7 +125,9 @@ def _target(session: Session, vault: Vault, name: str) -> Target:
     instance = session.scalar(select(Instance).where(Instance.name == name))
     if instance is None:
         raise RuleViolationError(f"The Google connection '{name}' isn't there any more.")
-    secret = google_oauth.connection_secret(vault, InstanceType.GOOGLE, name, instance.secret_ref)
+    # No AI drives a backup: Google wants it on the app's own client, never the AI-agent one
+    # (an account moved to Google's servers keeps that sign-in for this).
+    secret = google_oauth.resolve_rest(get_settings(), vault, name, instance.secret_ref)
     return Target(name, instance.env, None, secret, dict(instance.config or {}))
 
 

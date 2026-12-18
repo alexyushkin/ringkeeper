@@ -450,7 +450,7 @@ def test_more_than_one_google_app(accounts: TestClient, fake: FakeGoogle) -> Non
     assert apps["google-app"]["accounts"] == 4  # the fixture's, signed in through the first
     assert apps["acme-s-google-cloud"] == {
         "id": "acme-s-google-cloud", "name": "Acme's Google Cloud", "client_id": ACME_CLIENT,
-        "accounts": 0,
+        "agent_client_id": None, "accounts": 0,
     }  # fmt: skip
     twice = owner.post(
         "/google/apps", json={"name": "Again", "client_id": ACME_CLIENT, "client_secret": "x" * 8}
@@ -513,5 +513,11 @@ def test_an_app_stored_before_there_could_be_several(owner: TestClient, fake: Fa
     )
     apps = owner.get("/google/app").json()["apps"]
     assert apps == [
-        {"id": "google-app", "name": "Your Google app", "client_id": CLIENT_ID, "accounts": 0}
+        {
+            "id": "google-app",
+            "name": "Your Google app",
+            "client_id": CLIENT_ID,
+            "agent_client_id": None,
+            "accounts": 0,
+        }
     ]
