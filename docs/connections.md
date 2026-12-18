@@ -28,7 +28,7 @@ here once per client.
   a built-in service's changes run straight away, and are logged (texts and emails
   still wait).
 - **Its name** reads like "n8n · n8n.geninfos.com". A Google account's says whose it is:
-  "Google · General Informatics LLC · info@…". Change it under Details › Change. A client's
+  "Google · Acme Corp · info@…". Change it under Details › Change. A client's
   connection given the name another one has gets its client's name added ("Database · Acme").
   If two still have the same name, the card offers a clearer one.
 - **Link to project…** on its card links it to any of the client's projects, and
