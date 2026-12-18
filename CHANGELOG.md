@@ -5,17 +5,7 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
-- **Help: Google's rules for AI tools, and One Google app per client.** The Google page says
-  what changes on February 1, 2027 and how Ringkeeper meets it, and when a client needs a
-  Google app of their own (and when not: more quota is Google's paid tier, more accounts is
-  Google's app verification). The README says it's ready.
-
-- **Google Workspace content kept 30 days at most.** What a task read from Gmail, Drive,
-  Calendar, Docs, Sheets, Slides, Chat or Tasks (on Google's servers, the app's own Google
-  tools, or Gmail over IMAP) is deleted after 30 days. That covers its log, its summary, held
-  approvals' content, the Gmail event log, and memory notes agents kept from it (in Notion,
-  to its trash). Activity keeps only who did what and when. Removing the connection deletes
-  it all at once. Automatic backups keep 4 at most while such a connection exists.
+## 0.1.0-beta.57 (2026-12-18)
 
 - **Google accounts on Google's own servers, ready for Google's rules for AI agents.** From
   February 1, 2027, Google sends AI agents to its own servers for Gmail, Drive, Docs, Sheets,
@@ -30,10 +20,20 @@ publishes it as the release notes and the app shows it with the update.
   Google's free 5,000 requests a day per product, with a warning from 80%. When Google says a
   limit is reached, the agent hears which one and when it starts again (midnight Pacific),
   instead of an error.
-- Gmail routines on Google's servers check every 10 minutes, since each check counts as 10.
+- **Google Workspace content kept 30 days at most.** What a task read from Gmail, Drive,
+  Calendar, Docs, Sheets, Slides, Chat or Tasks (on Google's servers, the app's own Google
+  tools, or Gmail over IMAP) is deleted after 30 days. That covers its log, its summary, held
+  approvals' content, the Gmail event log, and memory notes agents kept from it (in Notion,
+  to its trash). Activity keeps only who did what and when. Removing the connection deletes
+  it all at once. Automatic backups keep 4 at most while such a connection exists.
 - **Each answer says whose it is.** Every tool result an agent gets from Ringkeeper names its
   client, connection and product, and whether it's Google Workspace data, errors included, so
   Ringkeeper Board can keep Workspace content 30 days at most.
+- **Help: Google's rules for AI tools, and One Google app per client.** The Google page says
+  what changes on February 1, 2027 and how Ringkeeper meets it, and when a client needs a
+  Google app of their own (and when not: more quota is Google's paid tier, more accounts is
+  Google's app verification). The README says it's ready.
+- Gmail routines on Google's servers check every 10 minutes, since each check counts as 10.
 - Slides, Chat and Tasks can be given to a Google account (on Google's servers).
 - A Google app made for AI tools comes over from Ringkeeper Connect as one, and Connect's
   Google server connections become a note to add the Google account here.
