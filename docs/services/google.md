@@ -20,7 +20,31 @@ desktop app.
 6. **Clients › Create client**: type **Desktop app**. Copy the client ID and
    secret (Google shows the secret only once) and paste both into Settings.
 
-## Google's own servers for AI agents (by Feb 1, 2027)
+## Google's rules for AI tools
+
+From February 1, 2027, Google's rules for AI tools apply to Gmail, Drive, Calendar, Docs,
+Sheets, Slides, Chat and Tasks. Ringkeeper is ready for them:
+
+- **Agents use Google's own servers.** Each Google account switches once (below). Agents then
+  use Google's own tools for that account, shown as "Acme's Gmail: Google's own tool, passed
+  through unchanged by Ringkeeper". Nothing is renamed or hidden.
+- **Your approvals stay.** Reading runs, and every change waits for you as before. Google's own
+  approval forms, before it sends, shares or deletes, come to you in Approvals too.
+- **Google's daily limit is shown.** The free tier is 5,000 requests a day per product, shared
+  by every account on the same Google app. It starts again at midnight Pacific. The account's
+  page shows today's use and warns from 80%. Ringkeeper doesn't stop at that number, because
+  your app may be on Google's paid tier. When Google itself says a limit is reached, the agent
+  is told which one and when it resets. More quota is Google's paid tier, on the same Google
+  Cloud project.
+- **Workspace content is kept 30 days at most.** After that, what a task read is deleted from
+  its log, its summary and the notes agents kept from it. Activity keeps only who did what and
+  when. Removing the connection deletes it all at once. Automatic backups keep the last 4
+  weeks.
+
+Ringkeeper isn't made, approved or endorsed by Google. More: [Google's rules for AI
+agents](../google.md).
+
+## Switch to Google's servers (by Feb 1, 2027)
 
 From February 1, 2027, Google's rules send AI agents to Google's own servers, which only take
 a sign-in through a client marked for AI agents. Google can't add that mark to a client later.
@@ -40,19 +64,22 @@ after that sign in that way by themselves. Until the end of January 31, 2027 (Pa
 on a computer that had Ringkeeper before this version, accounts keep working for agents as they
 are; a new install starts on Google's servers.
 
-Google's own approval forms, before it sends, shares or deletes, come to you in Approvals like
-any other question.
+## One Google app per client
 
-What a task reads from Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat or Tasks is kept
-30 days at most: after that its log, its summary and the notes agents kept from it are deleted,
-and Activity keeps only who did what and when. Removing the connection deletes it all at once.
-Automatic backups keep the last 4 weeks.
+One Google app, in your own Google Cloud project, serves every client: each client's Google
+account signs in through it. Add another Google app only for a client's own reasons:
 
-Google's free limit is 5,000 requests a day per product, shared by every account on the same
-Google app; it starts again at midnight Pacific. The account's page shows today's use and
-warns from 80%. Ringkeeper doesn't stop at that number (your app may be on Google's paid
-tier): when Google itself says a limit is reached, the agent is told which one and when it
-resets. More quota is Google's paid tier, on the same Google Cloud project. More: [Google's rules for AI agents](../google.md).
+- their Workspace admin trusts only an app in their own Google Cloud project;
+- they want their own name on Google's sign-in page;
+- they want their data to stay in their own project.
+
+Don't add one to get more quota or more accounts. More quota is Google's paid tier, on the
+same project. More than the 100 accounts an unverified app allows is Google's app
+verification, on the same app.
+
+To add one: **Settings › Developer apps › Add another Google app**, made the same way in that
+client's project. Tick **Made for AI tools** if its client was made that way. Each Google
+account then picks the app it signs in through; the first is the default.
 
 ## Add a Google account
 
