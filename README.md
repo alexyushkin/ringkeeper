@@ -38,6 +38,9 @@ first time, in Finder, choose **Go › Applications**, right-click **Ringkeeper*
 - Optional agents and routines: named helpers that run on a schedule or when something
   happens, when you'd rather not ask
 - Approve from Telegram, Slack or Discord; back up and move to a new computer
+- Ready for Google's February 1, 2027 rules for AI tools: agents use Google's own servers,
+  Google's daily limit is shown, and Workspace content is kept 30 days at most.
+  [Google's rules for AI tools](docs/services/google.md#googles-rules-for-ai-tools)
 
 **When something happens, run this.** A routine can start by itself when a client
 replies to an email, an invoice is paid in Stripe, a payment fails, or someone posts

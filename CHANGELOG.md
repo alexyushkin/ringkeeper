@@ -5,6 +5,11 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **Help: Google's rules for AI tools, and One Google app per client.** The Google page says
+  what changes on February 1, 2027 and how Ringkeeper meets it, and when a client needs a
+  Google app of their own (and when not: more quota is Google's paid tier, more accounts is
+  Google's app verification). The README says it's ready.
+
 - **Google Workspace content kept 30 days at most.** What a task read from Gmail, Drive,
   Calendar, Docs, Sheets, Slides, Chat or Tasks (on Google's servers, the app's own Google
   tools, or Gmail over IMAP) is deleted after 30 days. That covers its log, its summary, held
