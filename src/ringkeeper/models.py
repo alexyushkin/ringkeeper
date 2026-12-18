@@ -433,6 +433,26 @@ class GoogleQuota(Base):
     used: Mapped[int] = mapped_column(Integer, server_default=text("0"))
 
 
+class WorkspaceRead(Base):
+    """A session that was given Google Workspace content (Gmail, Drive, Calendar, Docs,
+    Sheets, Slides, Chat, Tasks) from one connection: what it left (its transcript, its task's
+    summary, notes it remembered) goes after 30 days, or when the connection does (services.
+    workspace_retention; Google's rules for AI tools). Written by the gateway
+    (services.call_source)."""
+
+    __tablename__ = "workspace_reads"
+    __table_args__ = (
+        Index("ix_workspace_reads_connection", "connection"),
+        Index("ix_workspace_reads_last_at", "last_at"),
+    )
+
+    session_id: Mapped[str] = mapped_column(Text, primary_key=True)  # the caller's
+    connection: Mapped[str] = mapped_column(Text, primary_key=True)
+    task_id: Mapped[uuid.UUID | None] = mapped_column()  # a worker's task, if it was one
+    first_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
+    last_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
+
+
 class TriggerCursor(TimestampMixin, Base):
     """Where a source's last look at one connection left off (a Gmail history id, the last
     Stripe event): every routine watching the same thing shares it. It starts at "now"."""
@@ -661,7 +681,10 @@ class Decision(Base):
 
 
 class AuditEvent(Base):
-    """Append-only (a trigger rejects UPDATE and DELETE). Args are redacted."""
+    """Append-only (a trigger rejects UPDATE and DELETE), but for one change: Google Workspace
+    content (its arguments, result and a reason that repeats them) removed once, after 30 days
+    or when its connection goes, with who, what and when kept (`redacted_at`; services.
+    workspace_retention). Secrets in args are scrubbed when written."""
 
     __tablename__ = "audit_events"
     __table_args__ = (
@@ -689,6 +712,7 @@ class AuditEvent(Base):
     )
     # The call named its project while the app had this one chosen ("" when none was).
     chosen_project: Mapped[str | None] = mapped_column(Text)
+    redacted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class Task(Base):

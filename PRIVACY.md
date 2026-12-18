@@ -1,6 +1,6 @@
 # Ringkeeper privacy policy
 
-Last updated: November 1, 2026
+Last updated: December 18, 2026
 
 Ringkeeper is a free, open-source app by Alexey Yushkin. This policy covers
 the Ringkeeper app and the access to Google accounts you give it.
@@ -23,6 +23,11 @@ Drive, Calendar or Sheets), and Google asks you to approve it.
   Ringkeeper's encrypted vault (its key is kept in Windows Credential Manager),
   and what a task reads in Ringkeeper's data folder (the task, its log and the
   activity record) and in your project folders, when a task saves it there.
+- **Kept** 30 days at most: after that, what a task read from Gmail, Drive,
+  Calendar, Docs, Sheets, Slides, Chat or Tasks is deleted from its log, the
+  task's summary and the notes agents kept from it, and the activity record keeps
+  only who did what and when. Automatic backups keep the last 4 weeks. Files a
+  task saved into your project folders are yours, and stay.
 - **Shared** with no one except:
   - **Google**, to carry out the request;
   - **Anthropic**, the model provider, as part of handling a request: what an
@@ -44,8 +49,8 @@ including the Limited Use requirements.
 ## Removing access
 
 - **In Ringkeeper:** Connections › the account › Change › Remove connection.
-  This deletes its tokens from the vault and asks Google to revoke the
-  sign-in.
+  This deletes its tokens from the vault, asks Google to revoke the
+  sign-in, and deletes what tasks read from that account at once (as above).
 - **In your Google account:** [Third-party apps and services](https://myaccount.google.com/connections)
   › Ringkeeper › Delete all connections.
 - **Everything:** uninstall Ringkeeper with "Also delete my data" ticked. That

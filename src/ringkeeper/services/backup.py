@@ -15,7 +15,8 @@ right away: the backend restarts itself. The database it replaces is kept beside
 it (ringkeeper.db.before-restore).
 
 Automatic backups: weekly, into a folder you choose, keeping the last N, with a
-password kept in the vault.
+password kept in the vault. With a connection to Google Workspace content, 4 at most, so none
+is much older than 4 weeks (services.workspace_retention).
 """
 
 import contextlib
@@ -288,12 +289,17 @@ def run_auto(
     """The weekly backup, when it's due (force: Back up now, when they're on). Returns the file
     written (None: not due, off, or it didn't work). It's uploaded to Google Drive in the
     background when an account is chosen, and the app is told either way (services.jobs)."""
-    from ringkeeper.services import backup_drive, jobs  # noqa: PLC0415 (optional, and a cycle)
+    from ringkeeper.services import (  # noqa: PLC0415 (optional, and a cycle)
+        backup_drive,
+        jobs,
+        workspace_retention,
+    )
 
     now = now or datetime.now(UTC)
     current = auto(session)
     if not current.enabled:
         return None
+    keep = workspace_retention.copies_kept(session, vault, current.keep)
     if not force and current.last and datetime.fromisoformat(current.last) + EVERY > now:
         return None
     record: dict[str, Any] = {"enabled": True, "folder": current.folder, "keep": current.keep,
@@ -306,7 +312,7 @@ def run_auto(
         written = folder / f"Ringkeeper-backup-{now:%Y-%m-%d-%H%M}{SUFFIX}"
         written.write_bytes(blob)
         old = sorted(folder.glob(f"Ringkeeper-backup-*{SUFFIX}"))
-        for extra in old[: max(0, len(old) - current.keep)]:
+        for extra in old[: max(0, len(old) - keep)]:
             extra.unlink(missing_ok=True)
     except (OSError, RingkeeperError) as error:
         record["last_error"] = f"The weekly backup didn't work: {error}"
@@ -316,5 +322,5 @@ def run_auto(
     if written is not None:  # and to Google Drive, when an account is chosen
         # One uploading now: this one goes with the next.
         with contextlib.suppress(RuleViolationError):
-            backup_drive.start(session, written, current.keep)
+            backup_drive.start(session, written, keep)
     return written

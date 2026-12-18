@@ -402,7 +402,7 @@ function Automatic({ info, onSaved }: { info: Info; onSaved: () => void }) {
         <>
           <FolderField value={folder} onChange={setFolder} placeholder={info.default_folder} synced={info.synced} />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Keep the last" type="number" value={keep} onChange={setKeep} hint="Between 1 and 52 backups." />
+            <Field label="Keep the last" type="number" value={keep} onChange={setKeep} hint="Between 1 and 52 backups. With a Google account that reads Gmail, Drive or other Workspace data, 4 at most (Google's rules for AI tools)." />
             <Field label={auto.enabled ? "New password (leave empty to keep it)" : "Password for these backups"} type="password" value={password} onChange={setPassword} autoComplete="new-password" hint={`Kept in Ringkeeper's vault on this computer only, so it can lock each backup. ${KEEP_PASSWORD}`} />
           </div>
         </>

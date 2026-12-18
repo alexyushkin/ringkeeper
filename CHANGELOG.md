@@ -5,6 +5,13 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **Google Workspace content kept 30 days at most.** What a task read from Gmail, Drive,
+  Calendar, Docs, Sheets, Slides, Chat or Tasks (on Google's servers, the app's own Google
+  tools, or Gmail over IMAP) is deleted after 30 days. That covers its log, its summary, held
+  approvals' content, the Gmail event log, and memory notes agents kept from it (in Notion,
+  to its trash). Activity keeps only who did what and when. Removing the connection deletes
+  it all at once. Automatic backups keep 4 at most while such a connection exists.
+
 - **Google accounts on Google's own servers, ready for Google's rules for AI agents.** From
   February 1, 2027, Google sends AI agents to its own servers for Gmail, Drive, Docs, Sheets,
   Slides, Calendar, Chat and Tasks. Tick **Made for AI tools** on a Google app whose client was

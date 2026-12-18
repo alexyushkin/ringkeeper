@@ -400,7 +400,8 @@ default 4) queues anything beyond it.
 - a per-task volume for the SDK's own state, so `task resume` continues the
   same Claude session (one per role: architect sessions and worker sessions
   share no files). It holds transcripts, so it is removed once the task has
-  been finished for `RINGKEEPER_RETENTION_DAYS`.
+  been finished for `RINGKEEPER_RETENTION_DAYS`, or 30 days when the task was
+  given Google Workspace content.
 - a gateway token scoped to the project, valid for the task's max runtime and
   revoked when the session ends
 - exactly one Claude credential: `ANTHROPIC_API_KEY` in `api_key` mode. Its
@@ -928,7 +929,22 @@ comes in a later milestone.
   ids only; the app fetches the rest through the API.
 - **Retention**: full transcripts (session events) are deleted after
   `RINGKEEPER_RETENTION_DAYS` (default 90). Task summaries, decisions and
-  the audit log stay.
+  the audit log stay, except for Google Workspace content.
+- **Google Workspace content** (Gmail, Drive, Calendar, Docs, Sheets, Slides,
+  Chat, Tasks, and Gmail over IMAP) is kept 30 days at most, and none once its
+  connection is removed (`services.workspace_retention`; Google's rules for AI
+  tools). The gateway notes each session given such content
+  (`workspace_reads`). After 30 days, or at once on removal, these go:
+  - those sessions' transcript lines and their tasks' SDK state;
+  - those tasks' summaries, and the prompts of tasks a Gmail event started;
+  - Workspace calls' arguments and results in held approvals and in the audit log;
+  - the Gmail event log, and the event fields routine runs kept;
+  - memory notes those tasks wrote (in Notion, to its trash first).
+
+  The audit log takes this one change and no other. Each entry's content is
+  removed once (`redacted_at`), with who, what and when kept. Its append-only
+  trigger checks this on both databases (migration 0050). Automatic backups
+  keep 4 copies at most while such a connection exists.
 - The service worker caches the app shell only, never pages or data.
 
 ## Developer quick start (CLI)

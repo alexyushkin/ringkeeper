@@ -180,6 +180,11 @@ def _refuse_active(found: Iterable[Task]) -> None:
         )
 
 
+def queue_state(session: Session, found: Iterable[Task]) -> None:
+    """Their saved agent state (transcripts) goes on the session manager's next sweep."""
+    _queue_state(session, found)
+
+
 def _queue_state(session: Session, found: Iterable[Task]) -> None:
     """The session manager removes these state volumes (transcripts) on its next sweep."""
     names = sorted({s.state_volume for t in found for s in t.sessions if s.state_volume})

@@ -274,7 +274,8 @@ def _clean_tables(request: pytest.FixtureRequest) -> Iterator[None]:
                     "owner, owner_sessions, passkeys, login_attempts, trusts, "
                     "session_events, sessions, tasks, token_revocations, audit_events, "
                     "decisions, messages, threads, project_instances, projects, instances, "
-                    "clients, google_quota, trigger_events, trigger_cursors, routine_runs, "
+                    "clients, google_quota, workspace_reads, trigger_events, trigger_cursors, "
+                    "routine_runs, "
                     "routines, agents, "
                     "channels CASCADE"
                 )
@@ -282,7 +283,9 @@ def _clean_tables(request: pytest.FixtureRequest) -> Iterator[None]:
             return
         # No TRUNCATE in SQLite, and DELETE fires the audit log's append-only
         # triggers: drop them for the cleanup and put them back.
-        guards = {n: v for n, v in sqlite_baseline.TRIGGERS.items() if n.startswith("audit")}
+        guards = {
+            n: v for n, v in sqlite_baseline.current_triggers().items() if n.startswith("audit")
+        }
         for name in guards:
             connection.exec_driver_sql(f"DROP TRIGGER {name}")
         for table in reversed(Base.metadata.sorted_tables):
