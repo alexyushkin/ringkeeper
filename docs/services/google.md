@@ -43,6 +43,11 @@ are; a new install starts on Google's servers.
 Google's own approval forms, before it sends, shares or deletes, come to you in Approvals like
 any other question.
 
+What a task reads from Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat or Tasks is kept
+30 days at most: after that its log, its summary and the notes agents kept from it are deleted,
+and Activity keeps only who did what and when. Removing the connection deletes it all at once.
+Automatic backups keep the last 4 weeks.
+
 Google's free limit is 5,000 requests a day per product, shared by every account on the same
 Google app; it starts again at midnight Pacific. The account's page shows today's use and
 warns from 80%. Ringkeeper doesn't stop at that number (your app may be on Google's paid

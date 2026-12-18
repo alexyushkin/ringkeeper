@@ -200,6 +200,18 @@ def expire(now: datetime | None = None) -> int:
     return gone
 
 
+def remove_connection(instance: str) -> int:
+    """A connection's kept changes, when it goes (what they kept came from it). Returns how
+    many."""
+    gone = 0
+    for path in root().glob("*/*.json"):
+        change = _load(path)
+        if change is not None and change.instance == instance:
+            path.unlink(missing_ok=True)
+            gone += 1
+    return gone
+
+
 def remove_project(project: str) -> None:
     """A project's kept changes, when the project goes (the demo)."""
     for path in (root() / project).glob("*.json"):

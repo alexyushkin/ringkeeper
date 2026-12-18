@@ -11,9 +11,11 @@ part came from (services.continuations keeps it).
 """
 
 import json
+import uuid
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, cast
 
 from ringkeeper.models import InstanceType
 
@@ -35,11 +37,13 @@ class Source:
     product: str | None = None
     workspace: bool = False
     project: str | None = field(default=None, repr=False)  # whose client: looked up at the end
+    session_id: str | None = field(default=None, repr=False)  # the caller's, for workspace_reads
 
     def shown(self) -> dict[str, Any]:
-        said = asdict(self)
-        del said["project"]
-        return said
+        return {
+            "client": self.client, "connection": self.connection, "product": self.product,
+            "workspace": self.workspace,
+        }  # fmt: skip
 
     def meta(self) -> dict[str, Any]:
         return {KEY: self.shown()}
@@ -81,6 +85,13 @@ def start(service: InstanceType | None, tool: str, args: dict[str, Any]) -> Sour
 
 def current() -> Source | None:
     return _current.get()
+
+
+def note_caller(project: str | None, session_id: str | None) -> None:
+    if (source := _current.get()) is None:
+        return
+    source.project = project or source.project
+    source.session_id = session_id or source.session_id
 
 
 def note_project(project: str | None) -> None:
@@ -129,13 +140,41 @@ def take(saved: dict[str, Any] | None) -> None:
 
 
 def finish(source: Source) -> Source:
-    """Names the client, from the project the call ran for. Runs in a worker thread."""
-    if source.client or not source.project:
+    """Names the client, from the project the call ran for, and notes a session given Workspace
+    content (services.workspace_retention). Runs in a worker thread."""
+    read = source.workspace and source.connection and source.session_id
+    if not read and (source.client or not source.project):
         return source
     from ringkeeper.db import session_scope  # noqa: PLC0415 (no cycle at import)
     from ringkeeper.services import clients, projects  # noqa: PLC0415
 
-    with session_scope(commit=False) as session:
-        owner = projects.owners(session).get(source.project)
-        source.client = clients.display(session, owner) if owner else None
+    with session_scope() as session:
+        if source.project and not source.client:
+            owner = projects.owners(session).get(source.project)
+            source.client = clients.display(session, owner) if owner else None
+        if read:
+            _note_read(session, str(source.session_id), str(source.connection))
     return source
+
+
+def _note_read(session: Any, session_id: str, connection: str) -> None:
+    from sqlalchemy.orm import Session  # noqa: PLC0415
+
+    from ringkeeper.models import WorkerSession, WorkspaceRead  # noqa: PLC0415
+    from ringkeeper.storage.sql import insert  # noqa: PLC0415
+
+    db = cast(Session, session)
+    try:
+        worker = db.get(WorkerSession, uuid.UUID(session_id))
+    except ValueError:  # a pass's session: no task of its own
+        worker = None
+    now = datetime.now(UTC)
+    statement = insert(db, WorkspaceRead).values(
+        session_id=session_id, connection=connection,
+        task_id=worker.task_id if worker is not None else None, first_at=now, last_at=now,
+    )  # fmt: skip
+    db.execute(
+        statement.on_conflict_do_update(
+            index_elements=["session_id", "connection"], set_={"last_at": now}
+        )
+    )

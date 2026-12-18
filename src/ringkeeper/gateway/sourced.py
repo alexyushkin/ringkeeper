@@ -38,7 +38,8 @@ class SourceTagged(Middleware):
         arguments: dict[str, Any] = dict(message.arguments or {})
         source = call_source.start(self.service, message.name, arguments)
         with suppress(RuntimeError):  # no request: a test calling the server in memory
-            call_source.note_project(self.caller().project)
+            caller = self.caller()
+            call_source.note_caller(caller.project, caller.session_id)
         try:
             result = await call_next(context)
         except FastMCPError as error:  # a refusal or a tool's own error: its words, as they were

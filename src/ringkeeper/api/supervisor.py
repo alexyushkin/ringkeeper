@@ -27,7 +27,7 @@ from ringkeeper.config import Settings, get_settings
 from ringkeeper.db import session_scope
 from ringkeeper.errors import RingkeeperError
 from ringkeeper.listen import start_listener
-from ringkeeper.services import backup, digest, health, retention, undo
+from ringkeeper.services import backup, digest, health, retention, undo, workspace_retention
 from ringkeeper.services.runtime import SETTINGS_CHANNEL, current_settings
 from ringkeeper.vault import get_vault
 
@@ -203,6 +203,10 @@ class Supervisor:
         with session_scope() as session:
             if retention.due(session):
                 deleted = retention.purge(session, settings.retention_days)
+                workspace = workspace_retention.expire(session, get_vault(settings))
+                if workspace:
+                    logger.info("retention: Google Workspace content past 30 days: %s",
+                                workspace.counts)  # fmt: skip
                 expired = undo.expire()  # kept changes past their 7 days
                 if expired:
                     logger.info("undo: deleted %d kept changes older than 7 days", expired)

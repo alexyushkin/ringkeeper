@@ -493,6 +493,18 @@ def _refuse(operation: str) -> str:
     return f"SELECT RAISE(ABORT, 'audit_events is append-only ({operation} rejected)')"
 
 
+# The one change the audit log takes (migration 0050): its content removed, once, with who,
+# what and when kept (services.workspace_retention). The same rule as on Postgres.
+_KEPT = (
+    "id", "at", "project", "session_id", "token_id", "instance", "service", "tool", "outcome",
+    "args_hash", "decision_id", "chosen_project",
+)  # fmt: skip
+REDACTION = (
+    "OLD.redacted_at IS NULL AND NEW.redacted_at IS NOT NULL AND NEW.args IS NULL "
+    "AND NEW.result IS NULL AND (NEW.reason IS NULL OR NEW.reason IS OLD.reason) AND "
+    + " AND ".join(f"NEW.{c} IS OLD.{c}" for c in _KEPT)
+)
+
 # The audit log is append-only; and live updates for the web app (ids only),
 # from triggers so that every writer counts, as on Postgres. All fixed text.
 TRIGGERS = {
@@ -521,12 +533,26 @@ TRIGGERS = {
 }  # fmt: skip
 
 
+# From migration 0050, once audit_events has `redacted_at` (SQLite checks a trigger's columns
+# whenever a table is rebuilt, so the baseline keeps the strict one until then).
+REDACTABLE_UPDATE = ("BEFORE UPDATE", "audit_events", _refuse("UPDATE"), f"NOT ({REDACTION})")
+
+
+def current_triggers(redactable: bool = True) -> dict[str, tuple[str, str, str, str | None]]:
+    """The triggers as they are now (`redactable`: from migration 0050 on)."""
+    if not redactable:
+        return dict(TRIGGERS)
+    return {**TRIGGERS, "audit_events_no_update": REDACTABLE_UPDATE}
+
+
 def restore_triggers(*tables: str) -> None:
     """After batch_alter_table on SQLite: it rebuilds the table, and the table's
     triggers (live updates, the audit log's guard) go with the old one."""
-    if op.get_bind().dialect.name != "sqlite":
+    bind = op.get_bind()
+    if bind.dialect.name != "sqlite":
         return
-    for name, (event, table, body, when) in TRIGGERS.items():
+    columns = {c["name"] for c in sa.inspect(bind).get_columns("audit_events")}
+    for name, (event, table, body, when) in current_triggers("redacted_at" in columns).items():
         if table in tables:
             op.execute(f"DROP TRIGGER IF EXISTS {name}")
             op.execute(trigger_sql(name, event, table, body, when))

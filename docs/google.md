@@ -62,6 +62,22 @@ model itself, but what it finds goes into an agent's prompt, so it reads through
 servers too: it searches recent mail every 10 minutes (each search counts as 10 of the
 5,000) and keeps what it has seen, since Google's Gmail server has no "what's new since".
 
+## How long Workspace content is kept
+
+Google's terms allow user data only for the task the user asked for, and none once they
+disconnect. What's built from it (memory, summaries) may be kept 30 days at most. Ringkeeper
+keeps both 30 days at most, and nothing once the connection is removed
+(`services.workspace_retention`, daily and on removal):
+- the transcripts and saved agent state of sessions given Workspace content;
+- those tasks' summaries, and the prompts of tasks a Gmail event started;
+- Workspace calls' arguments and results in held approvals and the audit log. The log keeps
+  who did what and when; its append-only guard takes this one change and no other;
+- the Gmail event log, and what routine runs kept of each event;
+- memory notes those tasks wrote, in Notion via its trash.
+
+Automatic backups keep 4 weekly copies at most while such a connection exists. Files a task
+saved into a project folder are the owner's own copies, and stay.
+
 ## Not settled yet
 
 - Mail over IMAP (Mail connections on Gmail or Workspace) is also a way into Gmail; agents

@@ -3,7 +3,12 @@ from collections.abc import Sequence
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, object_session, selectinload
 
-from ringkeeper.errors import AlreadyExistsError, NotFoundError, RuleViolationError
+from ringkeeper.errors import (
+    AlreadyExistsError,
+    NotFoundError,
+    RingkeeperError,
+    RuleViolationError,
+)
 from ringkeeper.models import Env, Instance, InstanceType, Project, ProjectInstance
 from ringkeeper.schemas import InstanceIn
 from ringkeeper.services import clients, like_client, titles
@@ -249,6 +254,20 @@ def update_instance(session: Session, data: InstanceIn) -> Instance:
     return instance
 
 
+def _forget_workspace(session: Session, instance: Instance) -> None:
+    """Google Workspace content it brought in goes with it (Google's rules for AI tools)."""
+    from ringkeeper.services import workspace_retention  # noqa: PLC0415 (no cycle at import)
+    from ringkeeper.vault import get_vault  # noqa: PLC0415
+
+    if instance.type not in workspace_retention.SERVICES:
+        return
+    try:
+        vault = get_vault()
+    except RingkeeperError:  # no vault here: a mailbox can't be told to be Gmail
+        vault = None
+    workspace_retention.forget_connection(session, vault, instance.name)
+
+
 def remove_instance(session: Session, name: str, *, force: bool = False) -> list[str]:
     """Remove an instance. Returns the projects it was unbound from (only with force)."""
     instance = get_instance(session, name)
@@ -258,6 +277,7 @@ def remove_instance(session: Session, name: str, *, force: bool = False) -> list
             f"{name} is still linked to {_bound_titles(instance)}. Unlink it from those projects "
             "first, then remove it."
         )
+    _forget_workspace(session, instance)
     if projects:
         session.execute(delete(ProjectInstance).where(ProjectInstance.instance_id == instance.id))
         session.expire(instance, ["bindings"])

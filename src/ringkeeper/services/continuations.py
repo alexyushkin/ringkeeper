@@ -214,6 +214,18 @@ def read_more(
     return _rows_page(ident, kept, fields, where, page or 1)
 
 
+def forget_connection(connection: str) -> int:
+    """A connection's long results, when it goes. Returns how many."""
+    with _lock:
+        going = [
+            ident for ident, kept in _kept.items()
+            if (kept.source or {}).get("connection") == connection
+        ]  # fmt: skip
+        for ident in going:
+            del _kept[ident]
+    return len(going)
+
+
 def kept_count() -> int:
     with _lock:
         return len(_kept)

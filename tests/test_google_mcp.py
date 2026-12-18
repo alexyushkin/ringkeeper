@@ -530,3 +530,18 @@ def test_which_products_are_workspace_data(
     from ringkeeper.services import call_source  # noqa: PLC0415
 
     assert call_source.product_of(service, tool, args) == said
+
+
+def test_a_session_given_workspace_content_is_noted_for_its_30_days(
+    fake: FakeGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """services.workspace_retention takes what such a session left after 30 days."""
+    from ringkeeper.models import WorkspaceRead  # noqa: PLC0415
+
+    del fake
+    through_the_gateway(monkeypatch, "call_google_tool", instance="acme-info", product="gmail",
+                        name="search_threads", arguments={"query": "x"})  # fmt: skip
+    through_the_gateway(monkeypatch, "list_instances")  # no Workspace content: not noted
+    with session_scope(commit=False) as session:
+        reads = session.execute(select(WorkspaceRead.session_id, WorkspaceRead.connection))
+        assert reads.tuples().all() == [("session-1", "acme-info")]
