@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
@@ -209,9 +210,24 @@ def item(key: str, raw: Any) -> Item:
     return found
 
 
+# Connect's connections to Google's own Workspace servers (gmailmcp.googleapis.com and so on):
+# here they're one Google account on Google's servers, not separate web connections.
+GOOGLES_OWN = (
+    "Ringkeeper has its own: add the Google account (Connectors > Google account). It signs in "
+    "through your Google app made for AI tools, which came over, onto Google's own servers"
+)
+
+
+def _googles_own(connection: JSON) -> bool:
+    host = urlsplit(str(connection.get("url") or "")).hostname or ""
+    return host.endswith("mcp.googleapis.com")
+
+
 def _item(key: str, connection: JSON) -> Item:
     name = str(connection.get("name") or connection.get("id") or "tool")
     values, secrets = _values(connection.get("fields"))
+    if connection.get("kind") == "remote" and _googles_own(connection):
+        return Item(key, name, {}, "url", GOOGLES_OWN)
     if connection.get("kind") == "remote":
         spec: JSON = {"url": str(connection.get("url") or ""), "headers": values}
         if connection.get("transport") == "sse":  # an older server: SSE, not Streamable HTTP
@@ -402,7 +418,8 @@ def _own_apps(settings: Settings, payload: JSON) -> tuple[list[str], list[str]]:
             continue
         try:
             if vendor == "google":
-                google_oauth.add_app(settings, name, client_id, secret)
+                # Connect marks an app made for AI tools ("agent"): Google's own servers.
+                google_oauth.add_app(settings, name, client_id, secret, app.get("agent") is True)
             elif vendor in APP_PROVIDERS:
                 tenant = {"tenant": str(app["tenant"])} if app.get("tenant") else {}
                 developer_apps.save_app(settings, APP_PROVIDERS[vendor], name, client_id, secret,

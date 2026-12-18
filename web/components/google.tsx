@@ -21,6 +21,8 @@ interface AppInfo {
   id: string;
   name: string;
   client_id: string;
+  agent_client_id: string | null;
+  made_for_ai: boolean;
   accounts: number;
 }
 
@@ -50,12 +52,79 @@ interface GoogleApp {
   accounts: AccountInfo[];
   desktop: boolean;
   access: Access[];
+  agent_redirect: string;
+}
+
+/** Google's MCP services an AI-agent client's project has to turn on (with each product's own API). */
+const MCP_SERVICES: [string, string][] = [
+  ["Gmail", "gmailmcp.googleapis.com"],
+  ["Drive", "drivemcp.googleapis.com"],
+  ["Calendar", "calendarmcp.googleapis.com"],
+  ["Sheets", "sheetsmcp.googleapis.com"],
+  ["Docs", "docsmcp.googleapis.com"],
+  ["Slides", "slidesmcp.googleapis.com"],
+  ["Tasks", "tasksmcp.googleapis.com"],
+];
+
+/** The app's AI-agent client: what Google's own servers need, from Feb 1, 2027 for any AI agent. */
+function AgentClient({ app, redirect, onChange }: { app: AppInfo; redirect: string; onChange: (text: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  if (app.made_for_ai) {
+    return (
+      <p className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge tone="good">Made for AI tools</Badge>
+        <span className="text-xs text-muted">Its accounts sign in for Google&apos;s own servers. Keep its redirect address: {redirect}</span>
+      </p>
+    );
+  }
+  if (app.agent_client_id && !adding) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge tone="good">AI-agent client</Badge>
+        <span className="min-w-0 truncate text-xs text-muted">{app.agent_client_id}</span>
+        <Button kind="ghost" onClick={() => setAdding(true)}>
+          Replace
+        </Button>
+        <ConfirmButton kind="secondary" question={`Remove ${app.name}'s AI-agent client? Accounts on Google's own servers stop working until it's added again.`} confirm="Remove it" onConfirm={() => api(`google/apps/${app.id}/agent`, { method: "DELETE" }).then(() => onChange("Removed."))}>
+          Remove
+        </ConfirmButton>
+      </div>
+    );
+  }
+  return (
+    <Details label={app.agent_client_id ? "Replace the AI-agent client" : "Add its AI-agent client (needed by Feb 1, 2027)"} defaultOpen={adding}>
+      <div className="space-y-2 text-sm">
+        <p className="text-muted">From Feb 1, 2027, Google&apos;s rules send AI agents to Google&apos;s own servers, which only take a sign-in through a client marked for AI agents. Google wants it separate from this app&apos;s own client, in the same project:</p>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>
+            In <Outside href="https://console.cloud.google.com/auth/clients">Google Cloud › Clients</Outside>, in the same project, choose <b>Create client</b>, type <b>Desktop app</b>, and tick <b>Use this client for an AI-powered agent</b>.
+          </li>
+          <li>
+            A <b>Web application</b> client works too: then add exactly this under Authorized redirect URIs: <Copyable text={redirect} />
+          </li>
+          <li>
+            In <Outside href="https://console.cloud.google.com/apis/library">APIs &amp; Services › Library</Outside>, turn on each Google MCP service you&apos;ll use, with its product&apos;s own API: {MCP_SERVICES.map(([label, id]) => `${label} (${id})`).join(", ")}.
+          </li>
+          <li>Paste the new client&apos;s ID and secret here.</li>
+        </ol>
+        <AppCredentials
+          saveLabel="Save the AI-agent client"
+          onCancel={adding ? () => setAdding(false) : undefined}
+          onSave={(json) => api(`google/apps/${app.id}/agent`, { method: "PUT", json: { client_id: json.client_id, client_secret: json.client_secret } }).then(() => {
+            setAdding(false);
+            onChange("Saved. Each Google account can now switch to Google's own servers.");
+          })}
+        />
+      </div>
+    </Details>
+  );
 }
 
 interface Credentials {
   name?: string;
   client_id: string;
   client_secret: string;
+  made_for_ai?: boolean;
 }
 
 interface GoogleTool {
@@ -158,7 +227,7 @@ function SetupSteps({ access }: { access: Access[] }) {
         <p>
           <strong>What to expect:</strong> the app stays “unverified”. Each account you sign in sees “Google hasn&apos;t verified this app”: click <strong>Advanced</strong>, then <strong>Go to Ringkeeper (unsafe)</strong>. It&apos;s your own app, so that&apos;s expected.
         </p>
-        <p>Google allows an unverified app up to {ACCOUNT_CAP} accounts over its whole life (Gmail, Drive, Calendar and Sheets access all count).</p>
+        <p>Google allows an unverified app up to {ACCOUNT_CAP} accounts over its whole life (Gmail, Drive, Calendar and Sheets access all count). For more, Google&apos;s app verification is the way, on the same app.</p>
         <p>A Google account stops working here if its password changes (for mail), if it&apos;s unused for six months, or if its owner removes Ringkeeper; sign in again then. A client&apos;s Workspace admin may need to trust your app&apos;s client ID, or have you use an app in their own Google Cloud project.</p>
       </div>
     </>
@@ -166,8 +235,9 @@ function SetupSteps({ access }: { access: Access[] }) {
 }
 
 /** A Google app's client ID and secret (and, for another app, its name). */
-function AppCredentials({ named = false, saveLabel, onSave, onCancel }: { named?: boolean; saveLabel: string; onSave: (json: Credentials) => Promise<unknown>; onCancel?: () => void }) {
+function AppCredentials({ named = false, aiChoice = false, saveLabel, onSave, onCancel }: { named?: boolean; aiChoice?: boolean; saveLabel: string; onSave: (json: Credentials) => Promise<unknown>; onCancel?: () => void }) {
   const [name, setName] = useState("");
+  const [forAi, setForAi] = useState(false);
   const [clientId, setClientId] = useState("");
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
@@ -177,7 +247,7 @@ function AppCredentials({ named = false, saveLabel, onSave, onCancel }: { named?
     setBusy(true);
     setError(null);
     try {
-      await onSave({ name: named ? name.trim() : undefined, client_id: clientId.trim(), client_secret: secret });
+      await onSave({ name: named ? name.trim() : undefined, client_id: clientId.trim(), client_secret: secret, ...(aiChoice ? { made_for_ai: forAi } : {}) });
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -187,9 +257,10 @@ function AppCredentials({ named = false, saveLabel, onSave, onCancel }: { named?
 
   return (
     <div className="space-y-3">
-      {named ? <Field label="Name" value={name} onChange={setName} placeholder="General Informatics' Google Cloud" hint="Whose Google Cloud project it's in, say." /> : null}
+      {named ? <Field label="Name" value={name} onChange={setName} placeholder="Acme's Google Cloud" hint="Whose Google Cloud project it's in, say." /> : null}
       <Field label="Client ID" value={clientId} onChange={setClientId} placeholder="…apps.googleusercontent.com" />
       <Field label="Client secret" type="password" value={secret} onChange={setSecret} />
+      {aiChoice ? <Toggle label="Made for AI tools" checked={forAi} onChange={setForAi} hint={'"Use this client for an AI-powered agent" was ticked when it was made: then it signs in for Google\'s own servers by itself. Google can\'t add that to a client later.'} /> : null}
       <div className="flex flex-wrap gap-2">
         <Button kind="primary" busy={busy} disabled={!clientId.trim() || !secret || (named && !name.trim())} onClick={save}>
           {saveLabel}
@@ -207,7 +278,8 @@ function AppCredentials({ named = false, saveLabel, onSave, onCancel }: { named?
 
 /** Settings › Google app: the owner's own Google app, set up once in their own Google
  * Cloud project; every Google account (a client's or yours) signs in through it. There
- * can be more than one (a client's own project, or past Google's 100 accounts). */
+ * can be more than one, for a client's own reasons (their admin trusts only their own app,
+ * their name on sign-in, their data in their own project). */
 /** Google's daily allowance belongs to the Cloud project, so every client's calls share it. */
 function AdsBudgets({ data, onChange }: { data: GoogleApp; onChange: () => void }) {
   const [error, setError] = useState<string | null>(null);
@@ -292,6 +364,7 @@ export function GoogleSettings() {
                     {a.accounts} of {ACCOUNT_CAP} accounts
                   </span>
                 </div>
+                <AgentClient app={a} redirect={data.agent_redirect} onChange={saved} />
                 {replacing === a.id ? (
                   <AppCredentials saveLabel="Replace" onCancel={() => setReplacing(null)} onSave={(json) => api(`google/apps/${a.id}`, { method: "PUT", json }).then(() => saved("Saved."))} />
                 ) : (
@@ -354,9 +427,9 @@ export function GoogleSettings() {
           <Details label="Add another Google app">
             <div className="space-y-3">
               <p className="text-sm text-muted">
-                For a client whose Workspace admin only trusts an app in their own Google Cloud project, or for more accounts than Google allows one app ({ACCOUNT_CAP}). Create it the same way (the steps below), in that project. Each Google account then picks the app it signs in through; the first is the default.
+                Only for a client&apos;s own reasons: their Workspace admin trusts only an app in their own Google Cloud project, they want their name on Google&apos;s sign-in page, or their data kept in their own project. Create it the same way (the steps below), in that project. Each Google account then picks the app it signs in through; the first is the default. (More quota is Google&apos;s paid tier on the same project; more than {ACCOUNT_CAP} accounts is Google&apos;s app verification.)
               </p>
-              <AppCredentials key={data.apps.length} named saveLabel="Add app" onSave={(json) => api("google/apps", { json }).then(() => saved("Added."))} />
+              <AppCredentials key={data.apps.length} named aiChoice saveLabel="Add app" onSave={(json) => api("google/apps", { json }).then(() => saved("Added."))} />
             </div>
           </Details>
         </>
@@ -364,7 +437,7 @@ export function GoogleSettings() {
       <Details label={data.configured ? "How a Google app is set up" : "Set it up (about 10 minutes)"}>
         <SetupSteps access={data.access} />
       </Details>
-      {data.configured ? null : <AppCredentials saveLabel="Save" onSave={(json) => api("google/app", { method: "PUT", json }).then(() => saved("Saved. Now add your Google accounts."))} />}
+      {data.configured ? null : <AppCredentials aiChoice saveLabel="Save" onSave={(json) => api("google/app", { method: "PUT", json }).then(() => saved("Saved. Now add your Google accounts."))} />}
       {data.configured ? null : <p className="text-xs text-muted">Once it&apos;s saved, Add a Google account shows here.</p>}
       {notice ? <Alert tone="good">{notice}</Alert> : null}
       {error ? <Alert>{error}</Alert> : null}
@@ -382,6 +455,7 @@ export function GoogleConnect({
   replace,
   initial = DEFAULT_ACCESS,
   initialApp = "",
+  agent,
   onAdded,
 }: {
   owner?: string;
@@ -390,6 +464,8 @@ export function GoogleConnect({
   replace?: string;
   initial?: string[];
   initialApp?: string;
+  /** Through the app's AI-agent client, onto Google's own servers. Left out: when the app has one. */
+  agent?: boolean;
   onAdded: (name: string) => void;
 }) {
   const app = useApi<GoogleApp>("google/app");
@@ -442,9 +518,11 @@ export function GoogleConnect({
     setError(null);
     try {
       const through = appId || undefined; // left out: the first app, or the one it used
+      const chosen = data?.apps.find((a) => a.id === appId) ?? data?.apps[0];
+      const viaAgent = agent ?? Boolean(chosen?.made_for_ai || chosen?.agent_client_id); // Google's own servers, if it can
       const body = replace
-        ? { access, replace, app: through }
-        : { access, owner: shared ? undefined : owner, shared, all_projects: shared && all, name: name.trim() || undefined, project, app: through };
+        ? { access, replace, app: through, agent: viaAgent }
+        : { access, owner: shared ? undefined : owner, shared, all_projects: shared && all, name: name.trim() || undefined, project, app: through, agent: viaAgent };
       const started = await api<{ url: string; state: string }>("google/signin", { json: body });
       window.open(started.url, "_blank", "noopener");
       setState(started.state);
@@ -510,9 +588,11 @@ export function GoogleConnect({
 /** A Google account's card: which address, what it was given, and per write tool, ask
  * first (the default) or run without asking. */
 export function GoogleAccount({ name, onChange }: { name: string; onChange: () => void }) {
-  const account = useApi<{ email: string; access: string[]; app: string | null; tools: GoogleTool[] }>(`connections/${name}/google`);
+  const account = useApi<{ email: string; access: string[]; app: string | null; tools: GoogleTool[]; route: "mcp" | "rest"; rest_refusal: string | null; rest_until: string }>(`connections/${name}/google`);
   const app = useApi<GoogleApp>("google/app");
+  const quota = useApi<{ accounts: { connection: string; today: Record<string, number>; limit: number; warn: boolean; resets_at: string }[] }>("google/quota");
   const [changing, setChanging] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const data = account.data;
   if (!data) return null;
@@ -540,6 +620,11 @@ export function GoogleAccount({ name, onChange }: { name: string; onChange: () =
         <span className="text-muted"> · {data.access.map((k) => labels[k] ?? k).join(", ")}</span>
         {(app.data?.apps.length ?? 0) > 1 ? <span className="text-muted"> · through {app.data?.apps.find((a) => a.id === data.app)?.name ?? data.app}</span> : null}
       </p>
+      <GoogleRoute name={name} route={data.route} refusal={data.rest_refusal} until={data.rest_until} hasAgent={(() => {
+          const own = app.data?.apps.find((a) => a.id === (data.app ?? app.data?.apps[0]?.id));
+          return Boolean(own?.made_for_ai || own?.agent_client_id);
+        })()} usage={quota.data?.accounts.find((a) => a.connection === name)} onSwitch={() => setSwitching(true)} />
+      {switching ? <GoogleConnect replace={name} initial={data.access} initialApp={data.app ?? ""} agent onAdded={() => { setSwitching(false); account.reload(); quota.reload(); onChange(); }} /> : null}
       <Details label="Tools and approvals">
         <div className="space-y-3">
           {free.length ? (
@@ -579,13 +664,62 @@ export function GoogleAccount({ name, onChange }: { name: string; onChange: () =
         </div>
       </Details>
       {changing ? (
-        <GoogleConnect replace={name} initial={data.access} initialApp={data.app ?? ""} onAdded={() => { setChanging(false); account.reload(); onChange(); }} />
+        <GoogleConnect replace={name} initial={data.access} initialApp={data.app ?? ""} agent={data.route === "mcp"} onAdded={() => { setChanging(false); account.reload(); onChange(); }} />
       ) : (
         <Button kind="ghost" onClick={() => setChanging(true)}>
           Change access or sign in again
         </Button>
       )}
       {error ? <Alert>{error}</Alert> : null}
+    </div>
+  );
+}
+
+/** Which way an account's agents reach Google: Google's own servers (and today's quota), or
+ * the app's own tools, with the date Google's rules close them to agents and the switch. */
+function GoogleRoute({
+  name,
+  route,
+  refusal,
+  until,
+  hasAgent,
+  usage,
+  onSwitch,
+}: {
+  name: string;
+  route: "mcp" | "rest";
+  refusal: string | null;
+  until: string;
+  hasAgent: boolean;
+  usage?: { today: Record<string, number>; limit: number; warn: boolean; resets_at: string };
+  onSwitch: () => void;
+}) {
+  if (route === "mcp") {
+    const used = Object.entries(usage?.today ?? {});
+    return (
+      <div className="space-y-1 text-sm">
+        <Badge tone="good">On Google&apos;s own servers</Badge>
+        <p className="text-xs text-muted">
+          {used.length ? `Today, for this account's Google app: ${used.map(([product, n]) => `${product} ${n.toLocaleString()} of ${(usage?.limit ?? 5000).toLocaleString()}`).join(", ")}. ` : "Nothing sent to Google today. "}
+          Google&apos;s free limit is 5,000 requests a day per product, shared by every account on the same Google app; it starts again at midnight Pacific. More than that is Google&apos;s paid tier, on the same Google Cloud project.
+        </p>
+        {usage?.warn ? <Alert tone="warn">Over 80% of today&apos;s Google limit is used for this account&apos;s Google app.</Alert> : null}
+      </div>
+    );
+  }
+  const date = new Date(until).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  return (
+    <div className="space-y-2 text-sm">
+      {refusal ? <Alert tone="warn">AI agents can&apos;t use this account until it&apos;s switched to Google&apos;s own servers (Google&apos;s rules{new Date() < new Date(until) ? "; this computer was set up after they came" : ""}).</Alert> : <p className="text-xs text-muted">Agents use Ringkeeper&apos;s own Google tools on this account until {date}. After that Google&apos;s rules send them to Google&apos;s own servers: switch before then. It keeps the account&apos;s name, client and Google app.</p>}
+      {hasAgent ? (
+        <Button kind={refusal ? "primary" : "secondary"} onClick={onSwitch}>
+          Switch to Google&apos;s servers
+        </Button>
+      ) : (
+        <p className="text-xs text-muted">
+          First add the AI-agent client to its Google app: <Link href="/settings#developer-apps" className="text-accent underline">Settings › Developer apps</Link>. Then switch {name} here in one click.
+        </p>
+      )}
     </div>
   );
 }

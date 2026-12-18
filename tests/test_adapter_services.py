@@ -83,6 +83,7 @@ def test_every_service_has_its_adapter_and_sends_hold_always() -> None:
         "send_mail", "create_draft", "trash_mail", "upload_file", "share_file", "create_event",
         "update_sheet", "append_rows", "create_doc", "edit_doc", "upload_video", "edit_video",
         "set_video_privacy", "delete_video", "reply_to_comment", "delete_comment",
+        "call_google_tool",  # Google's own servers: a change unless Google's tool only reads
     }  # fmt: skip
 
 

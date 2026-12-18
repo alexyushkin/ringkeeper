@@ -20,6 +20,35 @@ desktop app.
 6. **Clients › Create client**: type **Desktop app**. Copy the client ID and
    secret (Google shows the secret only once) and paste both into Settings.
 
+## Google's own servers for AI agents (by Feb 1, 2027)
+
+From February 1, 2027, Google's rules send AI agents to Google's own servers, which only take
+a sign-in through a client marked for AI agents. Google can't add that mark to a client later.
+If your Google app's client was made with it, tick **Made for AI tools** when you add the app,
+and that's all. Otherwise, once per Google app:
+
+1. In Google Cloud › Clients, in the same project, **Create client**: type **Desktop app**,
+   and tick **Use this client for an AI-powered agent**. (A **Web application** client works
+   too: add the redirect URI that **Settings › Developer apps** shows under the app.)
+2. In APIs & Services › Library, turn on the Google MCP service for each product you use
+   (Gmail MCP, Drive MCP and so on), with that product's own API.
+3. Paste the new client's ID and secret under the app: **Add its AI-agent client**.
+
+Then, on each Google account's page, **Switch to Google's servers**: it signs the same account
+in through the new client and keeps its name, its client and its Google app. Accounts added
+after that sign in that way by themselves. Until the end of January 31, 2027 (Pacific),
+on a computer that had Ringkeeper before this version, accounts keep working for agents as they
+are; a new install starts on Google's servers.
+
+Google's own approval forms, before it sends, shares or deletes, come to you in Approvals like
+any other question.
+
+Google's free limit is 5,000 requests a day per product, shared by every account on the same
+Google app; it starts again at midnight Pacific. The account's page shows today's use and
+warns from 80%. Ringkeeper doesn't stop at that number (your app may be on Google's paid
+tier): when Google itself says a limit is reached, the agent is told which one and when it
+resets. More quota is Google's paid tier, on the same Google Cloud project. More: [Google's rules for AI agents](../google.md).
+
 ## Add a Google account
 
 **Settings › Developer apps › Add a Google account** (or the Google account tile under
@@ -37,7 +66,8 @@ needs the connection's name typed, in the app itself.
 
 ## Good to know
 
-- An unverified app can sign in up to 100 accounts over its whole life.
+- An unverified app can sign in up to 100 accounts over its whole life. For more, Google's app
+  verification is the way, on the same app.
 - An account stops working if its password changes (for mail), if it's unused
   for six months, or if its owner removes Ringkeeper. Sign in again then.
 - A client's Workspace admin may need to trust your app's client ID.

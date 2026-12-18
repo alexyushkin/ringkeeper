@@ -2,9 +2,12 @@
 Google Cloud project, Settings > Developer apps).
 
 The app (its client ID and secret) is stored once, in the vault. There may be
-more than one: a client's own Google Cloud project (a Workspace admin who only
-trusts their own app), or another to get past the 100 accounts Google allows an
-unverified app. Each Google account is its own connection (type `google`),
+more than one, for a client's own reasons only: their Workspace admin trusts only
+an app in their own Google Cloud project, they want their own name on Google's
+sign-in page, or their data kept in their own project. (More quota is Google's
+paid tier on the same project; more than the 100 accounts Google allows an
+unverified app is Google's app verification. Neither is a reason for another
+app.) Each Google account is its own connection (type `google`),
 signed in through one of the apps (the first, unless it chose another), with
 the scopes chosen for it:
 
@@ -19,6 +22,14 @@ the scopes chosen for it:
 3. `fresh`: before each use, an access token close to expiring is refreshed and
    stored, under a lock per connection. A refresh Google refuses (a password
    change, access removed, six months unused) says to sign in again.
+
+An app may also hold its AI-agent client: a second OAuth client in the same Google
+Cloud project, a "Web application" with "Use this client for an AI-powered agent"
+ticked. Google's terms from Feb 1, 2027 send agents to Google's own MCP servers,
+which only take tokens from such a client, and keep agent and non-agent features on
+separate clients (docs/google.md). An account signed in through it (`via: agent`)
+is on Google's MCP servers (adapters.google_mcp). Its redirect address is fixed (a
+Web client takes only the exact ones registered): the desktop app's hooks port.
 """
 
 import base64
@@ -29,7 +40,7 @@ import re
 import secrets
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, cast
 from urllib.parse import urlencode
 
@@ -87,6 +98,12 @@ ACCESS = {
         Access("sheets_write", "Sheets: read and edit", G + "spreadsheets"),
         Access("docs_read", "Docs: read", G + "documents.readonly"),
         Access("docs_write", "Docs: read, create and edit", G + "documents"),
+        Access("slides_read", "Slides: read", G + "presentations.readonly"),
+        Access("slides_write", "Slides: read and edit", G + "presentations"),
+        Access("chat_read", "Chat: read messages", G + "chat.messages.readonly"),
+        Access("chat_write", "Chat: read and send messages", G + "chat.messages"),
+        Access("tasks_read", "Tasks: read", G + "tasks.readonly"),
+        Access("tasks_write", "Tasks: read and edit", G + "tasks"),
         Access("search_console_read", "Search Console: read", G + "webmasters.readonly"),
         Access("analytics_read", "Analytics: read", G + "analytics.readonly"),
         Access("youtube_read", "YouTube: read videos and comments", G + "youtube.readonly"),
@@ -112,6 +129,22 @@ class App:
     name: str
     client_id: str
     client_secret: str
+    # The same project's AI-agent client, if it's set up (empty: not yet).
+    agent_client_id: str = ""
+    agent_client_secret: str = ""
+    # The app's own client is the one made for AI tools ("Use this client for an AI-powered
+    # agent" ticked when it was made): it signs in for Google's own servers by itself.
+    made_for_ai: bool = False
+
+    @property
+    def has_agent(self) -> bool:
+        return self.made_for_ai or bool(self.agent_client_id and self.agent_client_secret)
+
+    def client(self, agent: bool) -> tuple[str, str]:
+        """The client ID and secret to sign in through: the AI-agent one, or the app's own."""
+        if agent and not self.made_for_ai:
+            return self.agent_client_id, self.agent_client_secret
+        return self.client_id, self.client_secret
 
 
 @dataclass
@@ -121,6 +154,7 @@ class Pending:
     scopes: list[str]  # access keys
     connection: dict[str, Any]  # what to create (or `replace`), as the start asked
     app: str  # the id of the app it signs in through
+    agent: bool = False  # through its AI-agent client: Google's MCP servers
     created: float = field(default_factory=time.monotonic)
 
 
@@ -145,9 +179,13 @@ def list_apps(settings: Settings) -> list[App]:
     if "apps" not in data:  # stored before there could be more than one
         data = {"apps": [{"id": FIRST_APP, "name": "Your Google app", **data}]}
     return [
-        App(str(a["id"]), str(a["name"]), str(a["client_id"]), str(a["client_secret"]))
+        App(
+            str(a["id"]), str(a["name"]), str(a["client_id"]), str(a["client_secret"]),
+            str(a.get("agent_client_id") or ""), str(a.get("agent_client_secret") or ""),
+            bool(a.get("made_for_ai")),
+        )
         for a in data["apps"]
-    ]
+    ]  # fmt: skip
 
 
 def _store_apps(settings: Settings, apps: list[App]) -> None:
@@ -182,24 +220,33 @@ def save_app(
     client_secret: str,
     app_id: str | None = None,
     name: str | None = None,
+    made_for_ai: bool | None = None,
 ) -> App:
     """Replace an app's client (and name), or (no id) the first app's, adding it if there's
-    none yet."""
+    none yet. `made_for_ai`: whether the new client is the one made for AI tools."""
     client_id, client_secret = _credentials(client_id, client_secret)
     apps = list_apps(settings)
     if app_id is None and not apps:
-        return add_app(settings, name or "Your Google app", client_id, client_secret)
+        return add_app(
+            settings, name or "Your Google app", client_id, client_secret, bool(made_for_ai)
+        )
     target = app_id or apps[0].id
     current = load_app(settings, target)
     if current is None:
         raise RuleViolationError(f"There's no Google app '{target}'.")
     _check_unused(apps, client_id, but=target)
-    app = App(target, (name or "").strip() or current.name, client_id, client_secret)
+    app = replace(
+        current, name=(name or "").strip() or current.name, client_id=client_id,
+        client_secret=client_secret,
+        made_for_ai=current.made_for_ai if made_for_ai is None else made_for_ai,
+    )  # fmt: skip
     _store_apps(settings, [app if a.id == target else a for a in apps])
     return app
 
 
-def add_app(settings: Settings, name: str, client_id: str, client_secret: str) -> App:
+def add_app(
+    settings: Settings, name: str, client_id: str, client_secret: str, made_for_ai: bool = False
+) -> App:
     client_id, client_secret = _credentials(client_id, client_secret)
     name = name.strip()
     if not name:
@@ -211,15 +258,48 @@ def add_app(settings: Settings, name: str, client_id: str, client_secret: str) -
     app_id, n = base, 2
     while any(a.id == app_id for a in apps):
         app_id, n = f"{base}-{n}", n + 1
-    app = App(app_id, name, client_id, client_secret)
+    app = App(app_id, name, client_id, client_secret, made_for_ai=made_for_ai)
     _store_apps(settings, [*apps, app])
     return app
 
 
 def _check_unused(apps: list[App], client_id: str, but: str | None = None) -> None:
     for a in apps:
-        if a.client_id == client_id and a.id != but:
+        if client_id in (a.client_id, a.agent_client_id) and a.id != but:
             raise RuleViolationError(f"That client is already set up, as '{a.name}'.")
+
+
+def set_agent_client(
+    settings: Settings, app_id: str | None, client_id: str, client_secret: str
+) -> App:
+    """The app's AI-agent client: in the same Google Cloud project, a "Web application"
+    client with "Use this client for an AI-powered agent" ticked."""
+    client_id, client_secret = _credentials(client_id, client_secret)
+    apps = list_apps(settings)
+    current = _app(settings, app_id)
+    if current.made_for_ai:
+        raise RuleViolationError(
+            f"{current.name}'s own client is made for AI tools already: it needs no other."
+        )
+    if client_id == current.client_id:
+        raise RuleViolationError(
+            "That's the app's own client. Google wants a separate one for AI agents: make a "
+            'second client in the same project, with "Use this client for an AI-powered '
+            'agent" ticked.'
+        )
+    _check_unused(apps, client_id, but=current.id)
+    app = replace(current, agent_client_id=client_id, agent_client_secret=client_secret)
+    _store_apps(settings, [app if a.id == current.id else a for a in apps])
+    return app
+
+
+def forget_agent_client(settings: Settings, app_id: str | None) -> App:
+    """Accounts signed in through it stop working at their next refresh."""
+    apps = list_apps(settings)
+    current = _app(settings, app_id)
+    app = replace(current, agent_client_id="", agent_client_secret="")
+    _store_apps(settings, [app if a.id == current.id else a for a in apps])
+    return app
 
 
 def forget_app(settings: Settings, app_id: str | None = None) -> None:
@@ -260,16 +340,24 @@ def start(
     keys: list[str],
     connection: dict[str, Any],
     app_id: str | None = None,
+    *,
+    agent: bool = False,
 ) -> str:
-    """Google's consent page for these accesses, through that app (no id: the first);
-    the connection is made on the way back."""
+    """Google's consent page for these accesses, through that app (no id: the first), or
+    its AI-agent client; the connection is made on the way back."""
     app = _app(settings, app_id)
+    if agent and not app.has_agent:
+        raise SignInError(
+            f"Add the AI-agent client to {app.name} first (Settings > Developer apps): Google's "
+            "own servers only take a sign-in through one."
+        )
+    client_id, _ = app.client(agent)
     scope = " ".join(scopes_for(keys))
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
     state = secrets.token_urlsafe(32)
     params = {
-        "client_id": app.client_id,
+        "client_id": client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
         "scope": scope,
@@ -283,7 +371,9 @@ def start(
         params["login_hint"] = str(hint)
     with _pending_lock:
         _forget_old()
-        _pending[state] = Pending(redirect_uri, verifier, list(keys), connection, app.id)
+        _pending[state] = Pending(
+            redirect_uri, verifier, list(keys), connection, app.id, agent=agent
+        )
     return f"{AUTHORIZE}?{urlencode(params)}"
 
 
@@ -308,8 +398,9 @@ def take(state: str) -> Pending:
     return found
 
 
-def _token_request(app: App, form: dict[str, str]) -> dict[str, Any]:
-    form = {**form, "client_id": app.client_id, "client_secret": app.client_secret}
+def _token_request(app: App, form: dict[str, str], agent: bool = False) -> dict[str, Any]:
+    client_id, client_secret = app.client(agent)
+    form = {**form, "client_id": client_id, "client_secret": client_secret}
     with _http() as http:
         try:
             response = http.post(TOKEN, data=form)
@@ -361,6 +452,7 @@ def finish(settings: Settings, found: Pending, code: str) -> tuple[str, str, lis
             "redirect_uri": found.redirect_uri,
             "code_verifier": found.verifier,
         },
+        agent=found.agent,
     )
     if not tokens.get("refresh_token"):
         raise SignInError("Google didn't give a lasting sign-in. Start it again.")
@@ -371,11 +463,15 @@ def finish(settings: Settings, found: Pending, code: str) -> tuple[str, str, lis
             "Nothing was allowed on Google's page: tick what Ringkeeper may use and try again."
         )
     email = _email(str(tokens["access_token"]))
-    return _secret(email, tokens, str(tokens["refresh_token"]), app.id), email, granted
+    secret = _secret(email, tokens, str(tokens["refresh_token"]), app.id, agent=found.agent)
+    return secret, email, granted
 
 
-def _secret(email: str, tokens: dict[str, Any], refresh_token: str, app_id: str) -> str:
-    """A refresh token works only with the app that got it, so the secret says which."""
+def _secret(
+    email: str, tokens: dict[str, Any], refresh_token: str, app_id: str, *, agent: bool = False
+) -> str:
+    """A refresh token works only with the client that got it, so the secret says which:
+    the app, and whether through its AI-agent client."""
     expires_in = float(tokens.get("expires_in") or 3600)
     return json.dumps(
         {
@@ -384,8 +480,17 @@ def _secret(email: str, tokens: dict[str, Any], refresh_token: str, app_id: str)
             "access_token": tokens["access_token"],
             "expires_at": int(time.time() + expires_in),
             "app": app_id,
+            **({"via": "agent"} if agent else {}),
         }
     )
+
+
+def through_agent(value: str) -> bool:
+    """Whether a connection's secret is a sign-in through an AI-agent client."""
+    try:
+        return parts(value).get("via") == "agent"
+    except SignInError:
+        return False
 
 
 def parts(value: str) -> dict[str, Any]:
@@ -403,7 +508,11 @@ def secret_fragments(value: str) -> list[str]:
         data = parts(value)
     except SignInError:
         return []
-    return [str(data["refresh_token"]), str(data.get("access_token") or "")]
+    rest = cast(dict[str, Any], data.get("rest") or {})
+    return [
+        str(data["refresh_token"]), str(data.get("access_token") or ""),
+        *(str(rest[k]) for k in ("refresh_token", "access_token") if rest.get(k)),
+    ]  # fmt: skip
 
 
 # --- Keeping the access token fresh ---
@@ -425,19 +534,74 @@ def resolve(settings: Settings, vault: Vault, name: str, ref: str) -> Secret:
         if _needs_refresh(current):  # not refreshed by another call meanwhile
             # From before there could be more than one app: the first.
             app = _app(settings, str(current["app"]) if current.get("app") else None)
+            agent = current.get("via") == "agent"
+            if agent and not app.has_agent:
+                raise SignInError(
+                    f"{app.name}'s AI-agent client was removed (Settings > Developer apps). "
+                    "Add it again, then sign this account in again."
+                )
             tokens = _token_request(
                 app,
                 {"grant_type": "refresh_token", "refresh_token": str(current["refresh_token"])},
+                agent=agent,
             )
             refreshed = _secret(
                 str(current["email"]),
                 tokens,
                 str(tokens.get("refresh_token") or current["refresh_token"]),
                 app.id,
+                agent=agent,
             )
             vault.store(ref, refreshed)
             return Secret(ref, refreshed)
         return Secret(ref, json.dumps(current))
+
+
+REST_KEPT = ("refresh_token", "access_token", "expires_at", "app")
+
+
+def with_rest(new: str, before: str | None) -> str:
+    """A sign-in through the AI-agent client that replaces one through the app's own:
+    the old one is kept (`rest`) for what the app does by itself with no AI, like a
+    backup to Drive, which Google wants on the app's own client."""
+    data = parts(new)
+    if before is None or data.get("via") != "agent":
+        return new
+    try:
+        old = parts(before)
+    except SignInError:
+        return new
+    kept = old.get("rest") if old.get("via") == "agent" else {k: old.get(k) for k in REST_KEPT}
+    return json.dumps({**data, "rest": kept}) if kept else new
+
+
+def resolve_rest(settings: Settings, vault: Vault, name: str, ref: str) -> Secret:
+    """The app's own sign-in for this account, for what no AI drives (a backup to Drive):
+    the account's secret if it's signed in through the app's own client, or the one kept
+    when it moved to the AI-agent client. Refreshed first if it's about to expire."""
+    data = parts(resolve(settings, vault, name, ref).reveal())
+    if data.get("via") != "agent":
+        return Secret(ref, json.dumps(data))
+    rest = cast(dict[str, Any] | None, data.get("rest"))
+    if not rest or not rest.get("refresh_token"):
+        raise SignInError(
+            "This Google account is signed in for AI agents only. Google wants backups on "
+            "your app's own client: add the account again for backups."
+        )
+    if _needs_refresh(rest):
+        with _refresh_locks.setdefault(f"{name}#rest", threading.Lock()):
+            app = _app(settings, str(rest["app"]) if rest.get("app") else None)
+            tokens = _token_request(
+                app, {"grant_type": "refresh_token", "refresh_token": str(rest["refresh_token"])}
+            )
+            rest = {
+                "refresh_token": str(tokens.get("refresh_token") or rest["refresh_token"]),
+                "access_token": tokens["access_token"],
+                "expires_at": int(time.time() + float(tokens.get("expires_in") or 3600)),
+                "app": app.id,
+            }
+            vault.store(ref, json.dumps({**data, "rest": rest}))
+    return Secret(ref, json.dumps({"email": data.get("email"), **rest}))
 
 
 def connection_secret(vault: Vault, kind: InstanceType, name: str, ref: str) -> Secret:

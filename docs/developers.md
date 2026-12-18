@@ -249,6 +249,16 @@ page (`services.rows`, `services.continuations`). Anything else long is still re
 copy in the project's `attachments/` folder; it's a read for holds (nothing outside this
 computer changes) but audited, and the worker counts the file as the task's own.
 
+Every gateway tool result says where it came from, in its MCP `_meta`:
+`"ringkeeper/source": {"client", "connection", "product", "workspace"}`. That's the answer, a
+refusal, an error and Google's throttling alike (errors come back as error results with the
+same words), on every server: each service's, the pass server, memory and the architect.
+`workspace` is true for Google Workspace data: Gmail, Drive, Calendar, Docs, Sheets, Slides,
+Chat and Tasks, on Google's servers or Ringkeeper's own Google tools, and Gmail over IMAP. A
+result read on with `read_more` carries its first part's source, and `check_approval` the
+held call's (`services.call_source`, `gateway.sourced`). Ringkeeper Board keeps a Workspace
+result 30 days at most.
+
 - **supabase:** the secret is a Postgres connection string. Each call runs
   exactly one statement over the extended protocol, so `COMMIT; …` tricks
   can't escape a read-only transaction.
@@ -302,8 +312,9 @@ computer changes) but audited, and the worker counts the file as the task's own.
   through your own Google app (desktop app, Settings › Developer apps, set up
   once: an OAuth "Desktop app" client in your own Google Cloud project,
   published "In production" so sign-ins don't expire weekly). There can be
-  more than one app (a client's own Google Cloud project, for a Workspace
-  admin who only trusts their own, or past the 100 accounts below); each
+  more than one app, for a client's own reasons only (their Workspace admin
+  trusts only an app in their own Google Cloud project, their name on
+  Google's sign-in page, their data in their own project); each
   account picks the one it signs in through, the first by default. Each
   account is its own connection with the access you tick when signing it in;
   Drive uses `drive.file` (files Ringkeeper creates or is given) unless you
@@ -315,7 +326,9 @@ computer changes) but audited, and the worker counts the file as the task's own.
   approvals). The tokens are refreshed before each call; when Google stops
   accepting one (a password change, six months unused), the agent is told to
   have you sign in again. Unverified, your app allows 100 accounts over its life
-  and each sign-in shows Google's "unverified app" screen. What Ringkeeper does
+  (more is Google's app verification, on the same app) and each sign-in shows
+  Google's "unverified app" screen. More quota is Google's paid tier, on the
+  same Google Cloud project. What Ringkeeper does
   with Google data: [PRIVACY.md](../PRIVACY.md).
 
 ### Worker tokens

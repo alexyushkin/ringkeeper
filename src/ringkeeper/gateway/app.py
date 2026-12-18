@@ -49,6 +49,7 @@ from ringkeeper.gateway.arguments import CheckedArguments
 from ringkeeper.gateway.listing import ListedTools, lean
 from ringkeeper.gateway.memory import build_memory_server
 from ringkeeper.gateway.pass_server import build_pass_server
+from ringkeeper.gateway.sourced import SourceTagged
 from ringkeeper.keys import load_master_key
 from ringkeeper.models import InstanceType
 from ringkeeper.scrub import install_log_scrubbing, scrub
@@ -266,6 +267,7 @@ def build_server(adapter: Adapter, vault: Vault) -> FastMCP:
         ),
         mask_error_details=True,  # unexpected exceptions never reach the agent
     )
+    server.add_middleware(SourceTagged(adapter.service, current_caller))  # outermost
     server.add_middleware(CheckedArguments(adapter.tools))
     server.add_middleware(ListedTools(adapter, current_caller))
 

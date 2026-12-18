@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from ringkeeper.adapters import google
 from ringkeeper.adapters.base import HOLD_DRAFTS, holds_drafts
+from ringkeeper.adapters.google_mcp import ROUTE_MCP, ROUTE_REST
 from ringkeeper.config import Settings
 from ringkeeper.errors import RuleViolationError
 from ringkeeper.models import Env, Instance, InstanceType
@@ -33,6 +34,7 @@ from ringkeeper.services import (
     projects,
     secrets_in,
 )
+from ringkeeper.vault import get_vault
 
 RULES = ("ask", "run")
 
@@ -136,8 +138,14 @@ def _store(
             raise RuleViolationError(
                 f"That was {email}, but '{instance.name}' is {before}. Sign in as {before}."
             )
+        if found.agent:  # moved to Google's servers: the app's own sign-in is kept for backups
+            before_secret = get_vault(settings).resolve(instance.secret_ref).reveal()
+            secret = google_oauth.with_rest(secret, before_secret)
         secrets_in.store_connection(session, settings, instance.name, InstanceType.GOOGLE, secret)
-        instance.config = {**instance.config, "email": email, "access": granted, "app": found.app}
+        instance.config = {
+            **instance.config, "email": email, "access": granted, "app": found.app,
+            "route": ROUTE_MCP if found.agent else instance.config.get("route", ROUTE_REST),
+        }  # fmt: skip
         admin_audit.record(
             session, "connection.update",
             f"{instance.name}: signed in again as {email} ({', '.join(granted)})",
@@ -159,7 +167,12 @@ def _store(
             name=name, title=instances.google_title(session, owner, email, shared=shared),
             type=InstanceType.GOOGLE, env=Env.DEV,
             secret_ref=ref, owner=owner,
-            config={"email": email, "access": granted, "source": "signin", "app": found.app},
+            config={
+                "email": email, "access": granted, "source": "signin", "app": found.app,
+                # Whether agents may still use the app's own tools on it is the computer's
+                # (adapters.google_mcp.rest_refusal), not the account's.
+                "route": ROUTE_MCP if found.agent else ROUTE_REST,
+            },
             shared=shared, all_projects=shared and bool(connection.get("all_projects")),
         ),
     )  # fmt: skip

@@ -16,6 +16,7 @@ from ringkeeper.calls import Caller
 from ringkeeper.db import session_scope
 from ringkeeper.errors import RingkeeperError
 from ringkeeper.gateway.arguments import CheckedArguments
+from ringkeeper.gateway.sourced import SourceTagged
 from ringkeeper.scrub import scrub
 from ringkeeper.services import memory, passes
 
@@ -49,6 +50,7 @@ def build_memory_server(current_caller: Callable[[], Caller]) -> FastMCP:
         ),
         mask_error_details=True,
     )
+    server.add_middleware(SourceTagged(None, current_caller))  # outermost
     server.add_middleware(CheckedArguments())
 
     async def recall(

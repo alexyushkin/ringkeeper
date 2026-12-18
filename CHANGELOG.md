@@ -3,6 +3,29 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
+## Unreleased
+
+- **Google accounts on Google's own servers, ready for Google's rules for AI agents.** From
+  February 1, 2027, Google sends AI agents to its own servers for Gmail, Drive, Docs, Sheets,
+  Slides, Calendar, Chat and Tasks. Tick **Made for AI tools** on a Google app whose client was
+  made that way, or add its AI-agent client once (Settings › Developer apps shows the steps),
+  then **Switch to Google's servers** on each account: it keeps its name, client and app.
+  Agents then use Google's own tools, shown as Google's, and every change still waits for your
+  approval as before; Google's own approval forms come to you too. On a computer that had
+  Ringkeeper before, accounts keep working as they are until the end of January 31, 2027; a new
+  install starts on Google's servers.
+- **Google's daily limit, counted.** Each account on Google's servers shows today's use of
+  Google's free 5,000 requests a day per product, with a warning from 80%. When Google says a
+  limit is reached, the agent hears which one and when it starts again (midnight Pacific),
+  instead of an error.
+- Gmail routines on Google's servers check every 10 minutes, since each check counts as 10.
+- **Each answer says whose it is.** Every tool result an agent gets from Ringkeeper names its
+  client, connection and product, and whether it's Google Workspace data, errors included, so
+  Ringkeeper Board can keep Workspace content 30 days at most.
+- Slides, Chat and Tasks can be given to a Google account (on Google's servers).
+- A Google app made for AI tools comes over from Ringkeeper Connect as one, and Connect's
+  Google server connections become a note to add the Google account here.
+
 ## 0.1.0-beta.56 (2026-12-09)
 
 - **One post for several accounts.** When a task or an AI app posts the same thing to several of
@@ -1459,9 +1482,9 @@ publishes it as the release notes and the app shows it with the update.
 - **Google app, set up once; as many Google accounts as you need.** Settings ›
   Google app says what it is (connecting Ringkeeper to Google once), then shows
   **Add a Google account** and every account signed in, each linking to it.
-  You can add more Google apps: a client's own Google Cloud project (for a
-  Workspace admin who only trusts their own) or another 100 accounts. Each
-  account picks the app it signs in through; the first is the default.
+  You can add more Google apps, for a client's own reasons (a Workspace admin
+  who only trusts their own Google Cloud project). Each account picks the app it
+  signs in through; the first is the default.
 - **Projects from Claude Chat and Cowork.** Besides the folders you opened in
   Claude Code, adding a project now offers the folders you picked in Cowork and
   the Claude app's Code tab, and your Claude projects: each gets a new folder

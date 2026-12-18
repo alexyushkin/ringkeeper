@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
 
+from ringkeeper.adapters import google_mcp
 from ringkeeper.api.auth import AdminDep
 from ringkeeper.api.deps import RecentAuth, SessionDep, WriteSessionDep, require_owner
 from ringkeeper.api.remote_routes import CALLBACK_PATH
@@ -24,6 +25,7 @@ from ringkeeper.services import (
     ads_budget,
     google_connections,
     google_oauth,
+    google_quota,
     instances,
 )
 
@@ -33,9 +35,17 @@ rules_router = APIRouter(dependencies=[AdminDep, Depends(require_owner)])
 AccessKey = Literal[
     "mail_read", "mail_send", "mail_drafts", "mail_trash", "drive_files", "drive_read_all",
     "calendar_read", "calendar_write", "sheets_read", "sheets_write", "docs_read", "docs_write",
+    "slides_read", "slides_write", "chat_read", "chat_write", "tasks_read", "tasks_write",
     "search_console_read",
     "analytics_read", "youtube_read", "youtube_upload", "youtube_manage", "youtube_analytics",
 ]  # fmt: skip
+
+
+def agent_redirect(settings: Settings) -> str:
+    """Where Google sends a sign-in through an AI-agent client back to: a "Web application"
+    client takes only the exact addresses registered on it, so it's the desktop app's
+    fixed address (its hooks port), not the window's own, which can change."""
+    return f"http://127.0.0.1:{settings.hooks_port}{CALLBACK_PATH}"
 
 
 def desktop(settings: Settings) -> bool:
@@ -59,10 +69,14 @@ def app_status(session: SessionDep) -> dict[str, Any]:
                 "id": a.id,
                 "name": a.name,
                 "client_id": a.client_id,
+                "agent_client_id": a.agent_client_id or None,
+                "made_for_ai": a.made_for_ai,
                 "accounts": sum(1 for account in accounts if account["app"] == a.id),
             }
             for a in apps
         ],
+        # The AI-agent client's sign-in comes back here: register it on that client.
+        "agent_redirect": agent_redirect(settings),
         "accounts": accounts,
         "desktop": desktop(settings),
         "access": [
@@ -110,12 +124,17 @@ class AppIn(Input):
     client_id: Annotated[str, Field(min_length=10, max_length=300)]
     client_secret: Annotated[str, Field(min_length=6, max_length=300, repr=False)]
     name: Annotated[str, Field(max_length=80)] | None = None
+    # Its client was made for AI tools ("Use this client for an AI-powered agent" ticked).
+    made_for_ai: bool = False
 
 
 @router.put("/app", dependencies=[RecentAuth])
 def save_app(data: AppIn, session: WriteSessionDep) -> dict[str, Any]:
     """The first app: set it up, or replace its client."""
-    google_oauth.save_app(get_settings(), data.client_id, data.client_secret, name=data.name)
+    google_oauth.save_app(
+        get_settings(), data.client_id, data.client_secret, name=data.name,
+        made_for_ai=data.made_for_ai,
+    )  # fmt: skip
     admin_audit.record(session, "secret.google_app", "stored the Google app", by="owner")
     return app_status(session)
 
@@ -132,8 +151,13 @@ def remove_app(session: WriteSessionDep) -> None:
 
 @router.post("/apps", status_code=201, dependencies=[RecentAuth])
 def add_app(data: AppIn, session: WriteSessionDep) -> dict[str, Any]:
-    """Another Google app: a client's own Google Cloud project, or one more 100 accounts."""
-    app = google_oauth.add_app(get_settings(), data.name or "", data.client_id, data.client_secret)
+    """Another Google app, for a client's own reasons: their Workspace admin trusts only an app
+    in their own Google Cloud project, their name on Google's sign-in page, or their data in
+    their own project. (Not for more quota or more accounts: Google's paid tier and Google's
+    app verification are for those.)"""
+    app = google_oauth.add_app(
+        get_settings(), data.name or "", data.client_id, data.client_secret, data.made_for_ai
+    )
     admin_audit.record(
         session, "secret.google_app", f"added the Google app {app.name} ({app.id})", by="owner"
     )
@@ -152,6 +176,40 @@ def replace_app(app_id: Slug, data: AppIn, session: WriteSessionDep) -> dict[str
     return app_status(session)
 
 
+class AgentClientIn(Input):
+    client_id: NonEmpty
+    client_secret: NonEmpty
+
+
+@router.put("/apps/{app_id}/agent", dependencies=[RecentAuth])
+def set_agent_client(app_id: Slug, data: AgentClientIn, session: WriteSessionDep) -> dict[str, Any]:
+    """The app's AI-agent client (the same Google Cloud project's second OAuth client, a
+    "Web application" with "Use this client for an AI-powered agent" ticked)."""
+    app = google_oauth.set_agent_client(get_settings(), app_id, data.client_id, data.client_secret)
+    admin_audit.record(
+        session, "secret.google_app", f"set the AI-agent client of the Google app {app.name}",
+        by="owner",
+    )  # fmt: skip
+    return app_status(session)
+
+
+@router.delete("/apps/{app_id}/agent", dependencies=[RecentAuth])
+def forget_agent_client(app_id: Slug, session: WriteSessionDep) -> dict[str, Any]:
+    app = google_oauth.forget_agent_client(get_settings(), app_id)
+    admin_audit.record(
+        session, "secret.google_app", f"removed the AI-agent client of the Google app {app.name}",
+        by="owner",
+    )  # fmt: skip
+    return app_status(session)
+
+
+@router.get("/quota")
+def quota(session: SessionDep) -> dict[str, Any]:
+    """Today's requests to Google's servers, per Google account on them (its Google app's
+    count, shared by every account on that app), and when Google's day starts again."""
+    return {"accounts": google_quota.by_client(session), "limit": google_quota.LIMIT}
+
+
 @router.delete("/apps/{app_id}", status_code=204, dependencies=[RecentAuth])
 def forget_app(app_id: Slug, session: WriteSessionDep) -> None:
     google_oauth.forget_app(get_settings(), app_id)
@@ -168,6 +226,9 @@ class SignInIn(Input):
     project: Slug | None = None
     # Or an account to sign in again (more access, or Google stopped accepting it).
     replace: Slug | None = None
+    # Through the app's AI-agent client: onto Google's own servers (with `replace`: the
+    # switch, which keeps the account's name, client and app).
+    agent: bool = False
     # The Google app to sign in through. Left out: a new account uses the first, and
     # one signing in again the one it used.
     app: Slug | None = None
@@ -181,7 +242,9 @@ def start_signin(data: SignInIn, request: Request, session: SessionDep) -> dict[
         raise HTTPException(409, detail="Google accounts work in the desktop app for now.")
     if not data.replace and not data.shared and not data.owner:
         raise HTTPException(422, detail="Say whose Google account this is.")
-    connection: dict[str, Any] = data.model_dump(exclude={"access", "app"}, exclude_none=True)
+    connection: dict[str, Any] = data.model_dump(
+        exclude={"access", "app", "agent"}, exclude_none=True
+    )
     app = data.app
     if data.replace:
         before = instances.get_instance(session, data.replace)
@@ -190,9 +253,16 @@ def start_signin(data: SignInIn, request: Request, session: SessionDep) -> dict[
         app = app or google_connections.app_of(before, None)
     google_connections.check_start(session, connection)
     try:
-        # The app's own loopback address: a "Desktop app" client takes any port.
-        back = str(request.base_url).rstrip("/") + CALLBACK_PATH
-        url = google_oauth.start(settings, back, list(data.access), connection, app)
+        # The app's own loopback address: a "Desktop app" client takes any port. An AI-agent
+        # client is a "Web application": only the exact address registered on it.
+        back = (
+            agent_redirect(settings)
+            if data.agent
+            else str(request.base_url).rstrip("/") + CALLBACK_PATH
+        )
+        url = google_oauth.start(
+            settings, back, list(data.access), connection, app, agent=data.agent
+        )
     except google_oauth.SignInError as error:
         raise HTTPException(409, detail=str(error)) from None
     state = url.split("state=", 1)[1].split("&", 1)[0]
@@ -221,6 +291,10 @@ def account(name: str, session: SessionDep) -> dict[str, Any]:
         "access": instance.config.get("access") or [],
         "app": google_connections.app_of(instance, first.id if first else None),
         "tools": google_connections.tools(instance),
+        # On Google's own servers, or the app's own Google tools (and until when for agents).
+        "route": google_mcp.route(instance.config or {}),
+        "rest_refusal": google_mcp.rest_refusal(instance.config or {}),
+        "rest_until": google_mcp.REST_CUTOFF.isoformat(),
     }
 
 

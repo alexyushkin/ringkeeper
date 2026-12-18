@@ -22,10 +22,12 @@ from ringkeeper.config import get_settings
 from ringkeeper.db import session_scope
 from ringkeeper.errors import RingkeeperError
 from ringkeeper.gateway.arguments import CheckedArguments
-from ringkeeper.models import Client, DecisionStatus
+from ringkeeper.gateway.sourced import SourceTagged
+from ringkeeper.models import Client, Decision, DecisionStatus
 from ringkeeper.scrub import scrub
 from ringkeeper.services import (
     admin_audit,
+    call_source,
     clients,
     decisions,
     holds,
@@ -76,11 +78,23 @@ def approval(caller: Caller, decision_id: str) -> dict[str, Any]:
             found |= passes.approval_link(session, get_settings())
         if decision.status is DecisionStatus.EXECUTED:
             found["result"] = scrub((decision.result or "")[:RESULT_CHARS])
+        _sourced(decision)
         if decision.status is DecisionStatus.FAILED:
             found["error"] = scrub(decision.error or "")
         if decision.status is DecisionStatus.DENIED and decision.reason:
             found["reason"] = scrub(decision.reason)
         return found
+
+
+def _sourced(decision: Decision) -> None:
+    """The held call's own connection and product, for this answer's source
+    (services.call_source)."""
+    args: dict[str, Any] = dict(decision.args or {})
+    product, workspace = call_source.product_of(decision.service, decision.tool or "", args)
+    source = call_source.current()
+    if source is not None:
+        source.connection, source.product, source.workspace = decision.instance, product, workspace
+        source.project = decision.project or source.project
 
 
 def whose(caller: Caller, switched: bool = False) -> dict[str, Any]:
@@ -211,6 +225,7 @@ def build_pass_server(current_caller: Callable[[], Caller]) -> FastMCP:
         ),
         mask_error_details=True,
     )
+    server.add_middleware(SourceTagged(None, current_caller))  # outermost
     server.add_middleware(CheckedArguments())
 
     async def about(
