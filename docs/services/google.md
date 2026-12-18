@@ -20,6 +20,27 @@ desktop app.
 6. **Clients › Create client**: type **Desktop app**. Copy the client ID and
    secret (Google shows the secret only once) and paste both into Settings.
 
+## Google's own servers for AI agents (by Feb 1, 2027)
+
+From February 1, 2027, Google's rules send AI agents to Google's own servers, which only take
+a sign-in through a client marked for AI agents. Once, per Google app:
+
+1. In Google Cloud › Clients, in the same project, **Create client**: type **Web
+   application**, tick **Use this client for an AI-powered agent**, and add the redirect URI
+   that **Settings › Developer apps** shows under the app.
+2. In APIs & Services › Library, turn on the Google MCP service for each product you use
+   (Gmail MCP, Drive MCP and so on), with that product's own API.
+3. Paste the new client's ID and secret under the app: **Add its AI-agent client**.
+
+Then, on each Google account's page, **Switch to Google's servers**: it signs the same account
+in through the new client and keeps its name, its client and its Google app. Accounts added
+after that sign in that way by themselves. Until the end of January 31, 2027 (Pacific),
+accounts from before keep working for agents as they are.
+
+Google's free limit is 5,000 requests a day per product, shared by every account on the same
+Google app; it starts again at midnight Pacific. The account's page shows today's use. A big
+client is best on a Google app of its own. More: [Google's rules for AI agents](../google.md).
+
 ## Add a Google account
 
 **Settings › Developer apps › Add a Google account** (or the Google account tile under

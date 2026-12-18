@@ -3,6 +3,21 @@
 Each release of the desktop app has an entry here; the release workflow
 publishes it as the release notes and the app shows it with the update.
 
+## Unreleased
+
+- **Google accounts on Google's own servers, ready for Google's rules for AI agents.** From
+  February 1, 2027, Google sends AI agents to its own servers for Gmail, Drive, Docs, Sheets,
+  Slides, Calendar and Tasks. Add your Google app's AI-agent client once (Settings › Developer
+  apps shows the steps and the exact address to register), then **Switch to Google's servers**
+  on each account: it keeps its name, client and app. Agents then use Google's own tools, shown
+  as Google's, and every change still waits for your approval as before. Until the end of
+  January 31, 2027, accounts from before keep working as they are.
+- **Google's daily limit, counted.** Each account on Google's servers shows today's use of
+  Google's free 5,000 requests a day per product; past it, nothing is sent and the agent hears
+  when it starts again (midnight Pacific).
+- Gmail routines on Google's servers check every 10 minutes, since each check counts as 10.
+- Slides and Tasks can be given to a Google account (on Google's servers).
+
 ## 0.1.0-beta.56 (2026-12-09)
 
 - **One post for several accounts.** When a task or an AI app posts the same thing to several of

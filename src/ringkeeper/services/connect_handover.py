@@ -402,7 +402,13 @@ def _own_apps(settings: Settings, payload: JSON) -> tuple[list[str], list[str]]:
             continue
         try:
             if vendor == "google":
-                google_oauth.add_app(settings, name, client_id, secret)
+                added = google_oauth.add_app(settings, name, client_id, secret)
+                # Its AI-agent client, if Connect has one (Google's servers for agents).
+                agent_id, agent_secret = app.get("agentClientId"), app.get("agentSecret")
+                if agent_id and agent_secret:
+                    google_oauth.set_agent_client(
+                        settings, added.id, str(agent_id), str(agent_secret)
+                    )
             elif vendor in APP_PROVIDERS:
                 tenant = {"tenant": str(app["tenant"])} if app.get("tenant") else {}
                 developer_apps.save_app(settings, APP_PROVIDERS[vendor], name, client_id, secret,
