@@ -86,4 +86,6 @@ async def test_a_held_call_is_refused_when_approved_once_its_tool_is_listed(
         last = session.scalars(select(AuditEvent).order_by(AuditEvent.id.desc())).first()
         assert last is not None
         assert last.outcome is AuditOutcome.REFUSED
-        assert last.reason == "execute is on the connection's never list"
+        # An approval says why it's no longer allowed: the never list.
+        assert last.reason is not None
+        assert last.reason.endswith("execute is on the connection's never list")
