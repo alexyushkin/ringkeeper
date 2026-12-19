@@ -7,7 +7,8 @@ Checks run in a fixed order, and the first failure refuses the call:
 2. the instance exists (omitted only for reads, via the project's default)
 3. the instance is bound to the token's project, and is that project's client's or a
    shared tool (a link forced across clients is still refused)
-4. the tool is in the binding's allowed_tools (empty = all)
+4. the tool isn't on the connection's never list (services.never_list), and is in the
+   binding's allowed_tools (empty = all)
 5. the call stays inside the binding's scope, if it has one: IDs it pins are
    filled in or checked, and account-wide tools are refused (ringkeeper.remote)
 
@@ -74,6 +75,7 @@ from ringkeeper.services import (
     instances,
     mcp_oauth,
     mcp_tools,
+    never_list,
     passes,
     plan_notes,
     revocations,
@@ -156,6 +158,16 @@ def no_project(caller: Caller) -> RefusalError:
     return RefusalError("a valid worker token is required", "no verified caller")
 
 
+def _refuse_if_never(instance: Instance, call: ToolCall) -> None:
+    """Never run these: before the link's own choices, approvals or grants (this runs again
+    when a held call is approved), and for a tool asked for behind call_tool too."""
+    if listed := never_list.blocked(instance.never, call.tool, _which(call)):
+        raise RefusalError(
+            never_list.message(listed, instance.title or instance.name),
+            f"{listed} is on the connection's never list",
+        )
+
+
 def authorize(session: Session, call: ToolCall, spec: ToolSpec) -> Authorized:
     """Checks 2-4. Raises RefusalError on the first one that fails."""
     caller = call.caller
@@ -231,6 +243,8 @@ def authorize(session: Session, call: ToolCall, spec: ToolSpec) -> Authorized:
             f"call it through /mcp/{agent_name(instance.type)}",
             f"instance is {instance.type}, endpoint is {call.service}",
         )
+
+    _refuse_if_never(instance, call)
 
     # A revert only puts back what one of this link's own tools changed.
     revert = call.tool == undo.REVERT_TOOL
@@ -442,6 +456,8 @@ def bound_instances(caller: Caller, client: str | None = None) -> list[dict[str,
                 "is_default": b.is_default,
                 "allowed_tools": list(b.allowed_tools) or "all",
             }
+            # Never run these: asking for one of them is refused, whatever is approved.
+            | ({"never": list(b.instance.never)} if b.instance.never else {})
             # A Google account says which one it is ("send from the info@ mailbox").
             | ({"account": b.instance.config["email"]} if b.instance.config.get("email") else {})
             for b in sorted(_usable(project), key=lambda b: (b.instance.type, b.instance.name))
@@ -465,7 +481,7 @@ def usable_tools(caller: Caller, adapter: Adapter) -> set[str] | None:
             return None
         agent = agents.for_worker_session(session, caller.session_id)
         links = [
-            (list(b.allowed_tools or []), dict(b.instance.config or {}))
+            (list(b.allowed_tools or []), dict(b.instance.config or {}), list(b.instance.never))
             for b in _usable(project)
             if b.instance_type == adapter.service
             and (agent is None or b.instance.name in agent.connections)
@@ -474,9 +490,10 @@ def usable_tools(caller: Caller, adapter: Adapter) -> set[str] | None:
         return None
     return {
         spec.name
-        for allowed, config in links
+        for allowed, config, never in links
         for spec in adapter.tools
         if (not allowed or spec.name in allowed)
+        and not never_list.blocked(never, spec.name)
         and (adapter.offers is None or adapter.offers(config, spec.name))
     }
 

@@ -5,6 +5,13 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **Never run these.** Each connection has a never list under Details: actions that never run,
+  whatever a project's link allows, whatever is approved, whatever a task or AI app asks. One per
+  line: a tool's name, or a pattern with one \* such as `delete_*`. Only you change it, in the
+  app; taking anything off asks for your password again. Clients brought over from Ringkeeper
+  Connect keep each tool's "Never run these" list, and the card says which before you bring them
+  in.
+
 ## 0.1.0-beta.57 (2026-12-18)
 
 - **Google accounts on Google's own servers, ready for Google's rules for AI agents.** From

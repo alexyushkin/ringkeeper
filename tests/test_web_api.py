@@ -25,7 +25,9 @@ from ringkeeper.db import session_scope
 from ringkeeper.models import (
     AuditEvent,
     AuditOutcome,
+    Env,
     Instance,
+    InstanceType,
     LoginAttempt,
     OwnerSession,
     Passkey,
@@ -33,6 +35,7 @@ from ringkeeper.models import (
     Task,
     TaskStatus,
 )
+from ringkeeper.schemas import InstanceIn
 from ringkeeper.services import instances, mcp_oauth, runtime, secrets_in, tasks
 from ringkeeper.telegram import api as telegram_api
 from ringkeeper.vault import get_vault
@@ -391,6 +394,30 @@ def test_loosening_connections_needs_a_recent_confirmation(
     assert owner.patch("/projects/acme-web", json={"autonomy": "relaxed"}).status_code == 403
     assert owner.patch("/projects/acme-web", json={"web": True}).status_code == 403
     assert owner.patch("/projects/acme-web", json={"description": "x"}).status_code == 200
+
+
+def test_a_never_list_is_set_in_the_app_and_taking_off_needs_a_recent_confirmation(
+    owner: TestClient,
+) -> None:
+    with session_scope() as session:
+        instances.create_instance(
+            session,
+            InstanceIn(name="acme-db", type=InstanceType.SUPABASE, env=Env.PROD,
+                       secret_ref="file://acme/db", owner="acme"),
+        )  # fmt: skip
+    age_confirmation()
+    added = owner.put("/connections/acme-db/never", json={"never": ["delete_*", " drop "]})
+    assert added.status_code == 200  # adding stops more: no password needed
+    assert added.json()["never"] == ["delete_*", "drop"]
+    assert owner.get("/connections").json()[0]["never"] == ["delete_*", "drop"]
+    bad = owner.put("/connections/acme-db/never", json={"never": ["*"]})
+    assert bad.status_code == 422
+    assert "every action" in bad.json()["detail"]
+    taken_off = owner.put("/connections/acme-db/never", json={"never": ["delete_*"]})
+    assert taken_off.status_code == 403
+    assert taken_off.headers["X-Ringkeeper-Confirm"] == "password"
+    assert owner.post("/auth/confirm", json={"password": PASSWORD}).status_code == 204
+    assert owner.put("/connections/acme-db/never", json={"never": []}).json()["never"] == []
 
 
 # --- Input limits ---

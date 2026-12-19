@@ -45,6 +45,7 @@ from ringkeeper.services import (
     claude_desktop,
     clients,
     instances,
+    never_list,
     projects,
     secrets_in,
 )
@@ -168,6 +169,8 @@ class Item:
     secrets: int = 0
     # The actions chosen in Connect: only these on each of its links here (allowed_tools).
     actions: list[str] = field(default_factory=list[str])
+    # Connect's "Never run these": the connection's never list here (services.never_list).
+    never: list[str] = field(default_factory=list[str])
 
 
 @dataclass
@@ -207,6 +210,9 @@ def item(key: str, raw: Any) -> Item:
     chosen = connection.get("actions")
     if isinstance(chosen, list):
         found.actions = [str(a) for a in cast(list[Any], chosen) if isinstance(a, str)][:500]
+    listed = connection.get("never")
+    if isinstance(listed, list):
+        found.never = never_list.lenient(cast(list[Any], listed), str(connection.get("id") or ""))
     return found
 
 
@@ -346,6 +352,7 @@ def summary(session: Session, payload: JSON) -> JSON:
             "secrets": it.secrets,
             "problem": it.problem,
             "brought_in_as": brought.get(it.key),
+            "never": it.never,
         }
 
     return {
@@ -388,7 +395,7 @@ def _make(
         config[mailbox.DRAFTS_ONLY] = True  # it can't send in Connect: nor here, until you say
     else:
         config["preview"] = claude_desktop.mcp.preview(it.spec)
-    instances.create_instance(
+    made = instances.create_instance(
         session,
         InstanceIn(
             name=name, title=it.name, type=kind,
@@ -396,6 +403,7 @@ def _make(
             shared=shared, all_projects=shared,
         ),
     )  # fmt: skip
+    made.never = list(it.never)  # as in Connect: these never run, whatever is approved
     for project in linked:
         bindings.set_binding(
             session, BindingIn(project=project, instance=name, allowed_tools=it.actions)
@@ -443,6 +451,16 @@ def _own_apps(settings: Settings, payload: JSON) -> tuple[list[str], list[str]]:
     return came, notes
 
 
+def _never_left(it: Item) -> str:
+    """A connection that didn't come over had a never list: it has to be set again here."""
+    if not it.never:
+        return ""
+    return (
+        f". Its never list didn't come with it: once it's added here, put "
+        f"{', '.join(it.never)} under its Details > Never run these"
+    )
+
+
 def bring_in(session: Session, settings: Settings, payload: JSON) -> JSON:
     """Make what the plan says. Returns what was made and what was left, with why."""
     planned, every = plan(session, payload)
@@ -453,7 +471,7 @@ def bring_in(session: Session, settings: Settings, payload: JSON) -> JSON:
     new_projects: list[str] = []
     for c in planned:
         usable = [i for i in c.items if i.problem is None and i.key not in brought]
-        left += [f"{c.name}: {i.name} ({i.problem})" for i in c.items if i.problem]
+        left += [f"{c.name}: {i.name} ({i.problem}){_never_left(i)}" for i in c.items if i.problem]
         if not usable and c.exists:
             continue
         slug = clients.ensure(session, c.name)
@@ -477,7 +495,7 @@ def bring_in(session: Session, settings: Settings, payload: JSON) -> JSON:
             made.append(_make(session, settings, it, owner=slug, linked=linked, shared=False))
     for it in every:
         if it.problem:
-            left.append(f"for every client: {it.name} ({it.problem})")
+            left.append(f"for every client: {it.name} ({it.problem}){_never_left(it)}")
         elif it.key not in brought:
             made.append(
                 _make(session, settings, it, owner=instances.SHARED_OWNER, linked=[], shared=True)

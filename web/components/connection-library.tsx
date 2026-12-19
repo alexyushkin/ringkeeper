@@ -10,6 +10,7 @@ import { TestButton, type ConnectionData } from "@/components/forms";
 import { GoogleAccount } from "@/components/google";
 import { ConnectionExports, EXPORT_ACTIONS, useAsked, type ExportAction, type ExportStart } from "@/components/connection-exports";
 import { McpTools } from "@/components/mcp-tools";
+import { NeverList, neverNote } from "@/components/never-list";
 import { SignInWaiting, ThroughApp, useTimedOut, type AppShown, type Trouble } from "@/components/signin-help";
 import { EveryProject } from "@/components/memory";
 import { Alert, Badge, Button, ConfirmButton, Details, EnvBadge, Field, LinkButton, Select, Toggle, timeAgo } from "@/components/ui";
@@ -487,6 +488,7 @@ export function LibraryCard({ connection, projects, services, onChange }: { conn
         {connection.last_test_at ? <span className="ml-auto text-xs text-muted">tested {timeAgo(connection.last_test_at)}</span> : null}
       </div>
       {planLimit(connection) ? <Alert tone="warn">{planLimit(connection)}</Alert> : null}
+      {neverNote(connection.never) ? <p className="text-sm text-muted">{neverNote(connection.never)}</p> : null}
       {connection.suggested_title ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted">Another connection has this name too.</span>
@@ -555,6 +557,7 @@ export function LibraryCard({ connection, projects, services, onChange }: { conn
           {connection.config.package ? <LocalUpdate connection={connection.name} client={connection.owner} onDone={onChange} /> : null}
           <TestButton name={connection.name} onDone={() => onChange()} />
           {connection.type === "mcp" ? <McpTools name={connection.name} onChange={onChange} /> : null}
+          {notesOnly(connection) ? null : <NeverList key={(connection.never ?? []).join("\n")} name={connection.name} never={connection.never ?? []} onChange={onChange} />}
           <ConnectionExports name={connection.name} start={start} />
           {connection.type === "google" ? <GoogleAccount name={connection.name} onChange={onChange} /> : null}
           {savesDrafts(connection) ? (

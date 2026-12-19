@@ -350,3 +350,24 @@ def test_your_own_apps_chosen_actions_and_connect_s_own_tools(
     again = connect_handover.open_sent(settings, send(sent, "from-connect-2.json"))
     with session_scope() as session, pytest.raises(RuleViolationError, match="nothing new"):
         connect_handover.bring_in(session, settings, again)
+
+
+def test_never_lists_come_over_and_the_rest_is_said() -> None:
+    sent = payload()
+    notes, _tickets, crm = sent["clients"][0]["connections"][:3]
+    notes["never"] = ["notes__delete_*", "DROP_ALL", "*"]  # Connect's prefix, and one unusable
+    crm["never"] = ["send_*"]  # it can't come over yet: its never list is said with it
+    sent["everyClient"][0]["never"] = ["fetch_private"]
+    settings = get_settings()
+    opened = connect_handover.open_sent(settings, send(sent))
+    with session_scope() as session:
+        shown = connect_handover.summary(session, opened)
+        made = connect_handover.bring_in(session, settings, opened)
+    assert shown["clients"][0]["connections"][0]["never"] == ["delete_*", "DROP_ALL"]
+    assert shown["every_client"][0]["never"] == ["fetch_private"]
+    with session_scope() as session:
+        never = {i.title: list(i.never) for i in session.scalars(select(Instance))}
+    assert never["Notes"] == ["delete_*", "DROP_ALL"]
+    assert never["Fetch"] == ["fetch_private"]
+    assert never["Tickets"] == []
+    assert any("CRM" in n and "put send_* under its Details" in n for n in made["left"])

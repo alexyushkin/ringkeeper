@@ -12,6 +12,8 @@ interface Sent {
   secrets: number;
   problem: string | null;
   brought_in_as: string | null;
+  /** Connect's "Never run these": they never run here either, whatever is approved. */
+  never?: string[];
 }
 
 interface SentClient {
@@ -67,6 +69,9 @@ function SentCard({ sent, onDone }: { sent: Waiting; onDone: (said: string) => v
   const every = sent.every_client ?? [];
   const apps = sent.own_apps ?? [];
   const coming = [...clients.flatMap((c) => c.connections), ...every].filter((c) => !c.problem && !c.brought_in_as);
+  const guarded = [...clients.flatMap((c) => c.connections.map((s) => ({ ...s, client: c.name }))), ...every.map((s) => ({ ...s, client: "every client" }))].filter(
+    (c) => !c.problem && c.never?.length,
+  );
   const left = [...clients.flatMap((c) => c.connections.map((s) => ({ ...s, client: c.name }))), ...every.map((s) => ({ ...s, client: "every client" }))].filter((c) => c.problem);
 
   async function bringIn() {
@@ -130,6 +135,18 @@ function SentCard({ sent, onDone }: { sent: Waiting; onDone: (said: string) => v
           </li>
         ) : null}
       </ul>
+      {guarded.length ? (
+        <div className="space-y-1 text-sm">
+          <p className="text-muted">Their never lists come too: these never run here either, whatever is approved. Change them under each connection&apos;s Details.</p>
+          <ul className="space-y-1">
+            {guarded.map((s) => (
+              <li key={`${s.client}:${s.name}`}>
+                {s.client}: <span className="font-medium">{s.name}</span> <span className="text-muted">· never runs {(s.never ?? []).join(", ")}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {left.length ? (
         <Details label={`${left.length} can't come over yet`}>
           <ul className="space-y-1 text-sm">
