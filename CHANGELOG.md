@@ -5,6 +5,8 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+## 0.1.0-beta.58 (2026-12-19)
+
 - **Never run these.** Each connection has a never list under Details: actions that never run,
   whatever a project's link allows, whatever is approved, whatever a task or AI app asks. One per
   line: a tool's name, or a pattern with one \* such as `delete_*`. Only you change it, in the
