@@ -25,6 +25,12 @@ and no password to type:
   and its Drafts folder come with it.
 - **"AI apps may use this client without switching"**: a client that has it off in Connect has
   it off here too (the client's Settings tab). See [passes](passes.md).
+- **Each tool's chosen actions**: its links here allow only those.
+- **Each tool's "Never run these"**: it's the connection's never list here, so those actions
+  never run here either, whatever a link allows or anyone approves. The card lists them before
+  you click; change them under the connection's Details › **Never run these**. A tool that can't
+  come over yet says its never list, to set on it once it's added here. See
+  [approvals](approvals.md#never-run-these).
 
 Connect keeps everything as it was: nothing there changes, and your AI apps keep working with
 Connect until you move them to a [pass](passes.md).
@@ -37,8 +43,8 @@ Connect until you move them to a [pass](passes.md).
 - **A tool that needs a program this computer doesn't have** (Node.js, say) is listed with what
   it needs.
 - **A connection that's switched off in Connect**, and archived clients, stay behind.
-- Connect's own per-client rules for what the AI may do (and its chosen actions) don't come
-  over: Ringkeeper's approvals and each connection's tool settings apply instead.
+- Connect's own per-client rules for what the AI may do don't come over (apart from Look only):
+  Ringkeeper's approvals and each connection's tool settings apply instead.
 
 ## How it's kept safe
 

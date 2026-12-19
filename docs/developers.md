@@ -108,7 +108,8 @@ gateway  /mcp/database  /mcp/n8n  /mcp/airtable  /mcp/vercel  /mcp/twilio  /mcp/
    1. valid token?            (signed, short-lived, names project + session)
    2. instance exists?        (omitted only for reads: the project default)
    3. bound to the project, and the project's client's (or a shared tool)?
-   4. tool in allowed_tools?  (empty = all)
+   4. not on the connection's never list (instances.never, services.never_list;
+      checked again on approval), and in allowed_tools?  (empty = all)
    ├─ read                  → run
    ├─ write, dev/staging    → run, audit
    ├─ write, prod           → hold as a decision, audit

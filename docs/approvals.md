@@ -24,6 +24,21 @@ Tools and approvals). A saved draft can be undone from the task page: the draft 
 An email to more than 10 people at once needs the connection's name typed, on every email
 connection, and can't be approved from Telegram, Slack or Discord.
 
+## Never run these
+
+A connection's never list holds the actions that never run: not in any task, not from any
+AI app, not when approved, whatever a project's link allows. Open the connection's Details ›
+**Never run these**, put one per line, and click **Save the never list**. An entry is a tool's
+name, or a pattern with one \* (`delete_*` stops every tool whose name starts with delete\_,
+`*_drop` every one that ends with \_drop); capitals don't matter. For a server that passes its
+own tools through, its tool names are matched too.
+
+A blocked call is told plainly that nothing ran and is on the list, and the activity log shows
+it as refused. A change already waiting for approval is refused when approved, if its action
+went on the list meanwhile. Only you change the list, here: no task, AI app or message can.
+Taking anything off asks for your password again. A connection brought over from Ringkeeper
+Connect keeps the never list it had there.
+
 ## Approving
 
 Held actions are in **Approvals** (with a count in the sidebar), in their

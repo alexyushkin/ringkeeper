@@ -72,6 +72,7 @@ from ringkeeper.services import (
     local_servers,
     mcp_tools,
     model_list,
+    never_list,
     probes,
     projects,
     runtime,
@@ -858,6 +859,11 @@ class ConnectionSecretIn(Input):
     secret: str = Field(repr=False)
 
 
+class NeverListIn(Input):
+    # Tools that never run (services.never_list): names, or patterns with one *.
+    never: list[str] = Field(default_factory=list[str], max_length=never_list.NEVER_MAX * 2)
+
+
 class ConnectionOut(BaseModel):
     name: str
     title: str | None = None  # as shown; None: shown by its name
@@ -868,6 +874,7 @@ class ConnectionOut(BaseModel):
     all_projects: bool = False  # ...and every project gets it, new ones too
     except_clients: list[str] = []  # ...except these clients' projects
     except_projects: list[str] = []  # ...and these projects
+    never: list[str] = []  # Never run these (services.never_list)
     # "All projects except Acme (client), gi-messages" ("" if not for all projects)
     reach: str = ""
     config: dict[str, Any]  # never secret (for an MCP server: a masked preview, read-only tools)
@@ -904,7 +911,7 @@ def _connection_out(instance: Instance) -> ConnectionOut:
         name=instance.name, title=instance.title, type=instance.type, env=instance.env,
         owner=instance.owner, shared=instance.shared, all_projects=instance.all_projects,
         except_clients=list(instance.except_clients),
-        except_projects=list(instance.except_projects),
+        except_projects=list(instance.except_projects), never=list(instance.never),
         reach=instances.describe_reach(instance),
         config=dict(instance.config or {}), base_url=instance.base_url,
         secret_stored=secret is not None,
@@ -1030,6 +1037,29 @@ def update_connection(
         session, "connection.update", f"changed {', '.join(sorted(changes)) or 'nothing'}",
         by=OWNER, instance=name, details={k: str(v) for k, v in changes.items()},
     )  # fmt: skip
+    return _connection_out(instances.get_instance(session, name))
+
+
+@router.put("/connections/{name}/never")
+def set_never_list(
+    name: str, data: NeverListIn, request: Request, session: WriteSessionDep, token: OwnerToken
+) -> ConnectionOut:
+    """Never run these: only from here, the owner's own app. Taking anything off asks for the
+    password again, as other rules that let more run without asking do."""
+    instance = instances.get_instance(session, name)
+    try:
+        cleaned = never_list.clean(data.never)
+    except RuleViolationError as error:
+        raise HTTPException(422, detail=str(error)) from None
+    if never_list.loosened(instance.never, cleaned):
+        check_recent_auth(request, token)
+    if cleaned != list(instance.never):
+        instance.never = cleaned
+        admin_audit.record(
+            session, "connection.never",
+            f"never list: {', '.join(cleaned) or 'empty'}",
+            by=OWNER, instance=name, details={"never": cleaned},
+        )  # fmt: skip
     return _connection_out(instances.get_instance(session, name))
 
 

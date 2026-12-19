@@ -546,6 +546,9 @@ class Instance(TimestampMixin, Base):
     # shared tool only) and these projects. Only with all_projects; they aren't linked.
     except_clients: Mapped[list[str]] = mapped_column(TextList, server_default="{}")
     except_projects: Mapped[list[str]] = mapped_column(TextList, server_default="{}")
+    # Never run these: its tools that never run, whatever a link allows or anyone approves
+    # (services.never_list). Only the owner changes it, in the app.
+    never: Mapped[list[str]] = mapped_column(TextList, server_default="{}")
     # Service-specific settings that aren't secret (an MCP server: how it runs, a
     # preview of its command, which of its tools are read-only).
     config: Mapped[dict[str, Any]] = mapped_column(Doc, server_default="{}")

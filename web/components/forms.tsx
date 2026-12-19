@@ -173,6 +173,7 @@ export interface ConnectionData {
   all_projects?: boolean; // ...and every project gets it, new ones too
   except_clients?: string[]; // ...except these clients' projects
   except_projects?: string[]; // ...and these projects
+  never?: string[]; // Never run these: its tools that never run, whatever is approved
   reach?: string; // "All projects except Acme (client), Website", or "All Acme projects"
   base_url: string | null;
   config: { preview?: string; [key: string]: unknown };
