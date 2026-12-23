@@ -495,6 +495,48 @@ class Shortcut(Base):
     project: Mapped["Project"] = relationship()
 
 
+class BriefItem(Base):
+    """A line an agent put in the morning brief (services.brief): a meeting today, a reply it
+    drafted, a promise someone made, or something it couldn't read. Pinned to the worker
+    token's project; the link is to where it came from. Kept 30 days at most."""
+
+    __tablename__ = "brief_items"
+    __table_args__ = (
+        Index("ix_brief_items_client", "client", "created_at"),
+        Index("ix_brief_items_task", "task_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    client: Mapped[str] = mapped_column(Text)  # the project's owner when it was added
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE", name="fk_brief_items_project")
+    )
+    task_id: Mapped[uuid.UUID | None] = mapped_column()  # the task that added it
+    session_id: Mapped[str | None] = mapped_column(Text)
+    agent: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)  # meeting, reply, promise, cant_read
+    title: Mapped[str] = mapped_column(Text)
+    why: Mapped[str | None] = mapped_column(Text)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    connection: Mapped[str | None] = mapped_column(Text)
+    due_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # a meeting's start too
+    workspace: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
+
+
+class BriefMark(Base):
+    """A brief line the owner marked Done, or snoozed until `until` (services.brief)."""
+
+    __tablename__ = "brief_marks"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)  # decision:<id>, item:<id>, ...
+    state: Mapped[str] = mapped_column(Text)  # done, snoozed
+    until: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
+
+
 class Trust(Base):
     """One tool on one connection of one project, running without asking until
     `expires_at`. Never for a change that needs the connection's name typed."""

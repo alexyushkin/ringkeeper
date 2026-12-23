@@ -16,7 +16,7 @@
 - [Approvals and safety](approvals.md)
 - [Undo](undo.md)
 - [Working faster](working-faster.md): the quick request key, sending with Enter or
-  Ctrl+Enter, @-mentions, files, shortcuts, trust for an hour, the digest
+  Ctrl+Enter, @-mentions, files, shortcuts, trust for an hour, the morning brief
 - [Notifications](notifications.md): Telegram, Slack, Discord
 - [Backup and moving computers](backup.md)
 - [Sharing memory with a team](team-memory.md): one Notion page, each person's own Ringkeeper

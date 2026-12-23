@@ -106,15 +106,41 @@ anything else that needs the name typed, and even under a trust such a call stil
 asks. Approvals lists what's trusted, with **Stop trusting**. Every trust and every
 call under one is in Activity.
 
-## Morning digest
+## Morning brief
 
-Home shows the last 24 hours per client, under **More on Home**: what ran, what wasn't done (amber), what failed
-(red, for tasks that broke) and what waits for you. Each count opens the list of those tasks,
-for that client and that window; hold the pointer on the heading to see when the window
-started. Check my setup's requests and the demo's tasks aren't counted: a line under the card
-says they ran, with a link to the report.
-To get it on Telegram, Slack and Discord too, turn on Settings › Notifications ›
-Morning digest and set the time.
+Home opens on **Today**: one card for the day, across every client, in five parts:
+
+1. **Waiting for you**: every approval and question still open.
+2. **Today's meetings**: who you're meeting and what to know.
+3. **Replies drafted**: replies an agent drafted for you. Nothing was sent.
+4. **Promises due**: what someone said they'd do, due today or late.
+5. **Went wrong**: tasks that failed or weren't done in the last day, connections that stopped
+   working, watches that can't look, clients over their monthly cap, and anything an agent
+   said it couldn't read. A broken connection is always here, so a bad day never looks quiet.
+
+Pick a client to see only theirs. Each line has **Open** (the email, event or call note it
+came from, or the task, routine or connection in Ringkeeper), **Done** (gone from the brief)
+and **Snooze** (back at tomorrow's brief). Done on an approval only takes it off the brief: it
+still waits in Approvals.
+
+**Where meetings, replies and promises come from.** Each client's own agents add them, from that
+client's own connections, while they run: a routine that reads the calendar each morning, say.
+An agent can only add to its own client's part, and every line needs a link to where it came
+from, on the site of one of that agent's connections; a line without one isn't added. The card
+puts the parts together with plain code: building it runs no AI and costs nothing.
+
+**What the brief never does.** It doesn't send, book or change anything. Approvals, typed
+confirmations and never lists stay as they are. Lines are kept 30 days at most, and lines an
+agent made from Google Workspace content go when its Google connection does.
+
+**On your phone.** Turn on Settings › Notifications › Morning digest and set the time: Telegram,
+Slack and Discord get a short version, with how many lines each part has and what went wrong in
+Ringkeeper's own words. No line an agent wrote from a client's email or calendar is sent there.
+
+**The last 24 hours**, under **More on Home**, still counts per client what ran, what wasn't done
+(amber), what failed (red) and what waits for you. Each count opens the list of those tasks. Check
+my setup's requests and the demo's tasks aren't counted: a line under the card says they ran, with
+a link to the report.
 
 ## Lists of checkboxes
 

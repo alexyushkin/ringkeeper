@@ -73,7 +73,8 @@ keeps both 30 days at most, and nothing once the connection is removed
 - Workspace calls' arguments and results in held approvals and the audit log. The log keeps
   who did what and when; its append-only guard takes this one change and no other;
 - the Gmail event log, and what routine runs kept of each event;
-- memory notes those tasks wrote, in Notion via its trash.
+- memory notes those tasks wrote, in Notion via its trash;
+- the morning brief's lines those tasks added.
 
 Automatic backups keep 4 weekly copies at most while such a connection exists. Files a task
 saved into a project folder are the owner's own copies, and stay.

@@ -1,7 +1,8 @@
-"""The morning digest: per client, what ran, what failed and what waits for you.
+"""The last 24 hours: per client, what ran, what failed and what waits for you.
 
-Home always shows it for the last day. With `digest_enabled` it's also sent at
-`digest_time` (this computer's clock) to the channels that are on, once a day.
+Home shows it under More on Home. With `digest_enabled`, the morning brief's short version
+(services.brief) is sent at `digest_time` (this computer's clock) to the channels that are on,
+once a day.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -22,7 +23,7 @@ from ringkeeper.models import (
     TaskStatus,
     Thread,
 )
-from ringkeeper.services import announce, clients, inbox, jobs, setup_check, tasks, titles
+from ringkeeper.services import announce, brief, clients, inbox, jobs, setup_check, tasks, titles
 from ringkeeper.wording import plain
 
 LAST_KEY = "digest.last"
@@ -132,6 +133,6 @@ def send_if_due(session: Session, settings: Settings, now: datetime | None = Non
     else:
         row.value = {"day": day}
     session.flush()
-    announce.send(session, settings, text(build(session, now)))
+    announce.send(session, settings, brief.text(brief.build(session, now)))
     jobs.changed(session, jobs.DIGEST)
     return True

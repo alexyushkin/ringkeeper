@@ -5,6 +5,16 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **Morning brief.** Home opens on **Today**: one card for the day across every client, in five
+  parts: Waiting for you, Today's meetings, Replies drafted, Promises due, and Went wrong. Pick a
+  client to see only theirs; each line has Open, Done and Snooze. Meetings, replies and promises
+  come from each client's own agents, which can now add a line with a link to where it came from
+  (only to their own client's part). A connection that stopped working is always under Went wrong,
+  so a bad day never looks quiet. Building it runs no AI, and it never sends, books or changes
+  anything. The morning message to Telegram, Slack and Discord is now its short version: counts
+  per part and what went wrong, with nothing from a client's email or calendar. Lines are kept 30
+  days at most.
+
 ## 0.1.0-beta.58 (2026-12-19)
 
 - **Never run these.** Each connection has a never list under Details: actions that never run,

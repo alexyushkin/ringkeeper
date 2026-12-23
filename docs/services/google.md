@@ -37,7 +37,8 @@ Sheets, Slides, Chat and Tasks. Ringkeeper is ready for them:
   is told which one and when it resets. More quota is Google's paid tier, on the same Google
   Cloud project.
 - **Workspace content is kept 30 days at most.** After that, what a task read is deleted from
-  its log, its summary and the notes agents kept from it. Activity keeps only who did what and
+  its log, its summary, the notes agents kept from it and the lines they added to the morning
+  brief. Activity keeps only who did what and
   when. Removing the connection deletes it all at once. Automatic backups keep the last 4
   weeks.
 

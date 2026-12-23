@@ -46,7 +46,7 @@ QUESTIONS = [
     ("How do I narrow a connection to one base?", "Narrowing it"),
     ("Why did my connection test fail?", "A connection's test fails"),
     ("What happens when a change touches live data?", "Can it change things without asking?"),
-    ("How do I get the morning digest on Slack?", "Morning digest"),
+    ("How do I get the morning digest on Slack?", "Morning brief"),
     ("How do I attach a file to a request?", "Attach files to a request"),
     ("How do I use the quick request key?", "Quick request"),
     ("How do I trust an action for an hour?", "Trust an action for an hour"),
