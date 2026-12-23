@@ -10,6 +10,10 @@ name: Release
 # them as workflow artifacts; nothing is published. macOS is built by hand only
 # when asked ("Build macOS too").
 #
+# Workflow artifacts are kept for 3 days: a release is about 2.5 GB of them, and
+# the published files are in the releases repo. Rerunning the publish job alone
+# works only in those 3 days; after that, rerun all jobs.
+#
 # Run by hand with "Dry release", it builds what a tag builds and puts it in a
 # draft, to try the publish job without touching a real release: rerun that job
 # alone (gh run rerun <run> --job <publish job>), then delete the draft. A draft
@@ -192,6 +196,7 @@ jobs:
           name: windows
           path: shell/target/release/bundle/nsis/*-setup.exe*
           if-no-files-found: error
+          retention-days: 3
 
   macos:
     # Unsigned and not advertised; built on tags, or by hand when asked.
@@ -262,6 +267,7 @@ jobs:
             shell/target/release/bundle/dmg/*.dmg
             shell/target/release/bundle/macos/*.app.tar.gz*
           if-no-files-found: error
+          retention-days: 3
 
   publish:
     needs: [windows, macos]
@@ -326,3 +332,4 @@ jobs:
         with:
           name: release
           path: dist
+          retention-days: 3
