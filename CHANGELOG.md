@@ -5,6 +5,8 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+## 0.1.0-beta.59 (2026-12-23)
+
 - **Morning brief.** Home opens on **Today**: one card for the day across every client, in five
   parts: Waiting for you, Today's meetings, Replies drafted, Promises due, and Went wrong. Pick a
   client to see only theirs; each line has Open, Done and Snooze. Meetings, replies and promises
