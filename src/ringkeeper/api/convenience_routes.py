@@ -4,6 +4,7 @@ digest, what's pinned and recent, and offering a project's own keys as connectio
 import json
 import threading
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import unquote
@@ -25,6 +26,7 @@ from ringkeeper.services import (
     admin_audit,
     attachments,
     bindings,
+    brief,
     cli_logins,
     decisions,
     digest,
@@ -161,6 +163,34 @@ def stop_trusting(trust_id: str, session: WriteSessionDep) -> None:
 @router.get("/digest")
 def show_digest(session: SessionDep) -> dict[str, Any]:
     return digest.build(session)
+
+
+# --- The morning brief ---
+
+
+@router.get("/brief")
+def show_brief(session: SessionDep, client: str | None = None) -> dict[str, Any]:
+    """Today, across every client (or one): built from what's stored, with no model."""
+    return brief.build(session, client=client or None)
+
+
+class BriefMarkIn(Input):
+    key: Annotated[str, Field(min_length=3, max_length=320)]
+    state: Annotated[str, Field(pattern="^(done|snoozed)$")]
+    until: datetime | None = None  # snoozed: until then; left out, until tomorrow's brief
+
+
+@router.post("/brief/marks", status_code=204)
+def mark_brief_line(data: BriefMarkIn, session: WriteSessionDep) -> None:
+    until = data.until
+    if data.state == "snoozed" and until is None:
+        until = brief.tomorrow_morning(current_settings())
+    brief.mark(session, data.key, data.state, until)
+
+
+@router.delete("/brief/marks", status_code=204)
+def unmark_brief_line(key: str, session: WriteSessionDep) -> None:
+    brief.unmark(session, key)
 
 
 # --- Help > Ask ---

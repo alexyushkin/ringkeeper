@@ -25,7 +25,8 @@ Drive, Calendar or Sheets), and Google asks you to approve it.
   activity record) and in your project folders, when a task saves it there.
 - **Kept** 30 days at most: after that, what a task read from Gmail, Drive,
   Calendar, Docs, Sheets, Slides, Chat or Tasks is deleted from its log, the
-  task's summary and the notes agents kept from it, and the activity record keeps
+  task's summary, the notes agents kept from it and the lines they added to the
+  morning brief, and the activity record keeps
   only who did what and when. Automatic backups keep the last 4 weeks. Files a
   task saved into your project folders are yours, and stay.
 - **Shared** with no one except:

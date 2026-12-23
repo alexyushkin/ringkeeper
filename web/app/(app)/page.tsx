@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Composer } from "@/components/composer";
+import { BriefCard } from "@/components/brief";
 import { DigestCard, Shortcuts } from "@/components/conveniences";
 import { FirstSteps } from "@/components/first-steps";
 import { FromConnect } from "@/components/from-connect";
@@ -86,6 +87,7 @@ export default function Home() {
         <FirstSteps />
       </div>
       <WatchLine client={scope.client || undefined} project={scope.project || undefined} />
+      <BriefCard client={scope.client || undefined} />
       <MoreOnHome>
         <Shortcuts project={scope.project || undefined} client={scope.client || undefined} />
         <ScheduledList />

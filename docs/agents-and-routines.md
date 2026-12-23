@@ -31,6 +31,10 @@ project, then its agent; you can create the agent right there):
   to the project's folder, or its webhook being called (on this computer only). Or something going wrong: see Automation watch below.
 - **By hand:** Run now.
 
+A routine's agent can add to the morning brief on Home: a meeting today, a reply it drafted, a
+promise someone made, or a connection it couldn't read ([Morning brief](working-faster.md#morning-brief)).
+It only adds to its own client's part, and each line links to where it came from.
+
 New routines start paused, with **Test run**. Each run is an ordinary task:
 reads run, changes wait for your approval like any other. Limits per run (steps,
 minutes, a dollar cap with an API key) and runs per day keep it in check. Pause

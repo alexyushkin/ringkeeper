@@ -14,6 +14,7 @@ What goes, after 30 days (`expire`, once a day) or at once when the connection i
 - held approvals' arguments and results for Workspace calls;
 - the Gmail event log, and what routine runs kept of a Gmail event;
 - memory notes those tasks wrote (in Notion, to its trash);
+- the morning brief's lines those tasks added (services.brief);
 - automatic backups past 4 (they're weekly: services.backup);
 - on removal, also its long results still kept for read_more, and its undo copies.
 
@@ -236,6 +237,11 @@ def _purge(
     gone.add("gmail_events", int(done.rowcount or 0))
     _clear_tasks(session, gone, note, tasks, from_gmail, cutoff)
     gone.add("memory_notes", _forget_notes(session, tasks | from_gmail, cutoff))
+    from ringkeeper.services import brief  # noqa: PLC0415 (no cycle at import)
+
+    gone.add("brief_lines", brief.forget(session, tasks | from_gmail, cutoff))
+    if connection is not None:
+        gone.add("brief_lines", brief.forget_connection(session, connection))
     return gone
 
 
