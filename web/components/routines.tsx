@@ -37,6 +37,21 @@ export interface RoutineData {
   trigger_numbers?: TriggerNumbers | null;
   last_run_at: string | null;
   last_status: string | null;
+  results?: RoutineResults | null;
+}
+
+/** The last 30 days: what became of what it asked you to approve, its runs and their cost. */
+export interface RoutineResults {
+  accepted: number;
+  edited: number;
+  denied: number;
+  ignored: number;
+  total: number;
+  runs: number;
+  cost_usd: number | null;
+  days: number;
+  review: boolean;
+  accepted_share: number | null;
 }
 
 interface EventSpec {
@@ -161,6 +176,7 @@ function RoutineRow({ routine, showProject, onChange }: { routine: RoutineData; 
         {showProject ? <span className="text-xs text-muted">{place(routine.client, routine.project)}</span> : null}
         <span className="text-xs text-muted">· {routine.agent}</span>
         {routine.paused ? <Badge>paused</Badge> : routine.project_paused ? <Badge tone="warn">project paused</Badge> : <Badge tone="good">on</Badge>}
+        {routine.results?.review ? <Badge tone="warn">worth a look</Badge> : null}
         <span className="ml-auto text-xs text-muted">{routine.when}</span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
