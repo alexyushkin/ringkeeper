@@ -71,6 +71,24 @@ what a run costs, and works while the routine is paused. After you edit one of a
 approvals and keep a rule, **Try it** dry-runs it on up to 5 of its past cases
 ([Edit before you approve](approvals.md#edit-before-you-approve)).
 
+### Is it worth keeping?
+
+A routine's page has **Last 30 days**: what became of each change it asked you to approve, and
+what it cost.
+
+- **Accepted as is:** you approved it without a change.
+- **Edited:** you changed its words first ([Edit before you approve](approvals.md#edit-before-you-approve)).
+- **Denied:** you said no.
+- **Ignored:** nobody answered before it ran out.
+
+An approval closed because you stopped its task isn't counted. Next to those: how many times it
+ran, and the AI cost of all its runs, dry runs and test runs included, as the model estimates it
+(not a bill).
+
+When fewer than half of at least 10 were accepted as is, the page says it may be worth a look and
+offers **Edit** and **Pause**, and the routine list marks it **worth a look**. Nothing changes unless
+you do: a routine is never paused for this.
+
 ### How a routine notices new email or a payment
 
 Ringkeeper looks at the client's own account every 2 minutes, reading only, and

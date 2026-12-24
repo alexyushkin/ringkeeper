@@ -127,6 +127,12 @@
 },
 {
 "doc": "agents-and-routines",
+"anchor": "is-it-worth-keeping",
+"title": "Is it worth keeping?",
+"text": "A routine's page has **Last 30 days**: what became of each change it asked you to approve, and what it cost. - **Accepted as is:** you approved it without a change. - **Edited:** you changed its words first (Edit before you approve). - **Denied:** you said no. - **Ignored:** nobody answered before it ran out. An approval closed because you stopped its task isn't counted. Next to those: how many times it ran, and the AI cost of all its runs, dry runs and test runs included, as the model estimates it (not a bill). When fewer than half of at least 10 were accepted as is, the page says it may be worth a look and offers **Edit** and **Pause**, and the routine list marks it **worth a look**. Nothing changes unless you do: a routine is never paused for this."
+},
+{
+"doc": "agents-and-routines",
 "anchor": "how-a-routine-notices-new-email-or-a-payment",
 "title": "How a routine notices new email or a payment",
 "text": "Ringkeeper looks at the client's own account every 2 minutes, reading only, and remembers where it left off. So nothing is missed between looks, and nothing that happened runs a routine twice, even if Ringkeeper restarts. What's already there when you turn a routine on doesn't count, and neither does what happened while it was paused. - **Email:** each new message in the Google account. If the app was off for more than about a week, Gmail can't say what's new since; Ringkeeper then looks at the last two days once and starts again from there. - **Mail the account sent itself doesn't count**, so a routine that sends email can't set itself off. - **Stripe:** each new event in the client's Stripe account, read with a restricted key that can only read events. **Which events** takes Stripe's names (`invoice.paid`, or `charge.*`); empty is every one. - **Slack:** each new message in one channel of the client's workspace, read by a read-only app made there. Invite it to the channel first: `/invite @Ringkeeper`. - Several routines can watch the same account: it's looked at once, and each routine decides for itself. - Each routine also has a limit per day, and can have one per hour."

@@ -5,6 +5,11 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **Is a routine worth keeping?** Each routine's page shows its last 30 days: how many of the
+  changes it asked you to approve you accepted as is, edited, denied or let run out, how often it
+  ran, and its AI cost. Below half accepted as is, after at least 10, it suggests a look (Edit or
+  Pause) and the list marks it "worth a look". Nothing is paused for you.
+
 ## 0.1.0-beta.61 (2026-12-24)
 
 - **Edit before you approve.** An approval's text (an email's subject and body, a post, a

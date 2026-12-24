@@ -20,7 +20,15 @@ from ringkeeper.db import session_scope
 from ringkeeper.errors import RuleViolationError
 from ringkeeper.models import Agent, Instance, Routine
 from ringkeeper.schemas import Input, ModelId
-from ringkeeper.services import admin_audit, agents, dry_run, projects, routines, triggers
+from ringkeeper.services import (
+    admin_audit,
+    agents,
+    dry_run,
+    projects,
+    routine_results,
+    routines,
+    triggers,
+)
 from ringkeeper.services.agents import AgentIn
 from ringkeeper.services.routines import RoutineIn
 from ringkeeper.services.triggers import check, pipeline
@@ -172,6 +180,9 @@ class RoutineOut(BaseModel):
     trigger_numbers: dict[str, Any] | None = None
     last_run_at: datetime | None = None
     last_status: str | None = None  # the last run's task status, or "skipped"
+    # The last 30 days: what became of its approvals, its runs and cost, and whether to take
+    # a look (services.routine_results). Nothing pauses by itself.
+    results: dict[str, Any] | None = None
 
 
 def _routine_out(session: SessionDep, routine: Routine) -> RoutineOut:
@@ -199,6 +210,7 @@ def _routine_out(session: SessionDep, routine: Routine) -> RoutineOut:
         pushed_path=_pushed_path(session, routine) if settings.mode != "desktop" else None,
         trigger_numbers=check.numbers(session, routine) if routine.trigger == "event" else None,
         last_run_at=last.created_at if last is not None else None, last_status=status,
+        results=routine_results.for_routines(session, [routine.id])[routine.id].out(),
     )  # fmt: skip
 
 

@@ -8,7 +8,7 @@ import { useState } from "react";
 import type { AgentData } from "@/components/agents";
 import { DecisionCard, type Decision } from "@/components/decision-card";
 import { Markdown } from "@/components/markdown";
-import { RoutineForm, RunStatus, TRIGGER, type RoutineData, type Run, type TriggerNumbers } from "@/components/routines";
+import { RoutineForm, RunStatus, TRIGGER, type RoutineData, type RoutineResults, type Run, type TriggerNumbers } from "@/components/routines";
 import { Alert, Badge, Button, Card, Code, ConfirmButton, Details, Empty, Loading, Section, money, timeAgo } from "@/components/ui";
 import { LoadMore } from "@/components/tidy";
 import { api, useApi, useLive, usePaged } from "@/lib/client/api";
@@ -17,6 +17,46 @@ import { place } from "@/lib/client/scope";
 
 /** One routine: what it does and when, Test run / Run now / turn on or pause, its
  * webhook address, what its runs are waiting for, and every run. */
+/** The last 30 days: what became of what it asked you to approve, and what it cost. Below half
+ * accepted as is, after at least 10, it suggests a look. It never pauses anything itself. */
+function ResultsSection({ results, paused, onEdit, onPause }: { results: RoutineResults; paused: boolean; onEdit: () => void; onPause: () => void }) {
+  const share = results.accepted_share === null ? null : Math.round(results.accepted_share * 100);
+  return (
+    <Section id="results" title={`Last ${results.days} days`} summary={share === null ? "nothing to approve yet" : `${share}% accepted as is`} defaultOpen={results.review}>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
+        <dt className="text-muted">Accepted as is</dt>
+        <dd>{results.accepted}</dd>
+        <dt className="text-muted">Edited</dt>
+        <dd>{results.edited}</dd>
+        <dt className="text-muted">Denied</dt>
+        <dd>{results.denied}</dd>
+        <dt className="text-muted">Ignored</dt>
+        <dd>{results.ignored}</dd>
+        <dt className="text-muted">Runs</dt>
+        <dd>{results.runs}</dd>
+        <dt className="text-muted">AI cost</dt>
+        <dd>{money(results.cost_usd)}</dd>
+      </dl>
+      <p className="mt-2 text-xs text-muted">What you did with each change it asked you to approve. Ignored ran out with no answer. The cost is the model&apos;s own estimate for all its runs, dry runs included; it isn&apos;t a bill.</p>
+      {results.review ? (
+        <Alert tone="warn">
+          Fewer than half of its last {results.total} were accepted as is. It may be worth changing its instructions, or pausing it. Nothing changes unless you do.
+          <span className="mt-2 flex gap-2">
+            <Button kind="secondary" onClick={onEdit}>
+              Edit
+            </Button>
+            {paused ? null : (
+              <Button kind="ghost" onClick={onPause}>
+                Pause
+              </Button>
+            )}
+          </span>
+        </Alert>
+      ) : null}
+    </Section>
+  );
+}
+
 export function RoutineView({ id }: { id: string }) {
   const router = useRouter();
   const routine = useApi<RoutineData>(`routines/${id}`);
@@ -114,6 +154,7 @@ export function RoutineView({ id }: { id: string }) {
         </Section>
       ) : null}
 
+      {r.results ? <ResultsSection results={r.results} paused={r.paused} onEdit={() => setEditing(true)} onPause={() => void act("paused", { paused: true }, "Paused.")} /> : null}
       {r.trigger === "event" ? <TriggerSection id={id} numbers={r.trigger_numbers ?? null} onRan={() => runs.reload()} /> : null}
 
       {r.pushed_path ? (
