@@ -32,6 +32,7 @@ from ringkeeper.config import get_settings
 from ringkeeper.errors import RingkeeperError, RuleViolationError
 from ringkeeper.models import Instance, InstanceType, Setting
 from ringkeeper.services import clients, google_oauth, jobs
+from ringkeeper.storage.sql import insert
 from ringkeeper.vault import Vault, get_vault
 
 logger = logging.getLogger(__name__)
@@ -68,12 +69,15 @@ def state(session: Session) -> Drive:
 
 
 def _save(session: Session, **changes: Any) -> Drive:
-    row = session.get(Setting, KEY)
-    value = {**(row.value if row is not None else {}), **changes}
-    if row is None:
-        session.add(Setting(key=KEY, value=value))
-    else:
-        row.value = value
+    """Add to what's saved. Made if it isn't there, then locked and read again: on Postgres an
+    upload can end before the session that started it commits, so this waits for that one and
+    keeps what it saved (on SQLite the whole session already waits)."""
+    session.execute(
+        insert(session, Setting).values(key=KEY, value={})
+        .on_conflict_do_nothing(index_elements=["key"])
+    )  # fmt: skip
+    row = session.get_one(Setting, KEY, populate_existing=True, with_for_update=True)
+    row.value = {**row.value, **changes}
     session.flush()
     return state(session)
 
@@ -284,7 +288,7 @@ def _run(now: Drive, path: Path, keep: int) -> None:
             except (RingkeeperError, ToolError) as error:
                 ready = str(error)
         result = ready if isinstance(ready, str) else _send_now(ready, now.folder, path, keep)
-        # Waits for the session that started it to commit (its "uploading").
+        # Waits for the session that started it to commit (_save).
         with session_scope() as session:
             _finish(session, path, result)
     except Exception:
