@@ -4,6 +4,7 @@ last few kept there, a failure said and the local copy kept, and never a client'
 import json
 import os
 import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -227,6 +228,34 @@ def test_an_upload_runs_in_the_background_and_says_so(
         done = backup_drive.state(session)
     assert (done.uploading, done.file, done.error) == (None, path.name, None)
     assert done.link == "https://drive.example/f002"
+
+
+@pytest.mark.parametrize("saved_before", [False, True])
+def test_an_upload_that_ends_before_its_start_is_saved(
+    drive: FakeDrive, tmp_path: Path, saved_before: bool
+) -> None:
+    """The upload can end while the session that started it is still open. Its result waits for
+    that session, then adds to what it saved: no error, and the account just chosen stays."""
+    path = backup_file(tmp_path, 3)
+    if saved_before:
+        with session_scope() as session:
+            backup_drive.choose(session, None)
+    with session_scope() as session:
+        backup_drive.choose(session, "my-google")
+        thread = backup_drive.start(session, path, keep=4)
+        assert thread is not None
+        deadline = time.monotonic() + 30
+        while drive.uploads == 0 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        thread.join(1)
+        assert drive.uploads == 1
+        assert thread.is_alive()  # the file is in Drive; the result waits for this session
+    thread.join(30)
+    with session_scope() as session:
+        done = backup_drive.state(session)
+    assert (done.connection, done.uploading, done.file, done.error) == (
+        "my-google", None, path.name, None,
+    )  # fmt: skip
 
 
 def test_one_upload_at_a_time(
