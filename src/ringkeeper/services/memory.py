@@ -34,7 +34,7 @@ from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from typing import Any, cast
 
-from sqlalchemy import Select, delete, or_, select
+from sqlalchemy import Select, and_, delete, or_, select
 from sqlalchemy.orm import Session
 
 from ringkeeper import sensitive
@@ -918,9 +918,11 @@ def recall(caller: Caller, words: str | None = None, limit: int = RECALLED) -> d
     if who.mine:
         current = _fresh(None, who.mine, MINE) and current
     with session_scope(commit=False) as session:
+        theirs = and_(MemoryNote.backend == who.backend, MemoryNote.for_agent.is_(None))
+        if who.agent:  # and the rules the owner gave this agent
+            theirs = or_(theirs, MemoryNote.for_agent == who.agent)
         mine = _search(
-            select(MemoryNote).where(MemoryNote.project_id == who.project,
-                                     MemoryNote.backend == who.backend), words,
+            select(MemoryNote).where(MemoryNote.project_id == who.project, theirs), words,
         ).order_by(MemoryNote.created_at.desc(), MemoryNote.id.desc()).limit(limit)  # fmt: skip
         notes = [_shown(n, "this project") for n in session.scalars(mine)]
         for saved, backend, where in ((who.shared, NOTION, "shared notes"),
@@ -1071,6 +1073,63 @@ def keep(name: str, text: str, task: str | None = None) -> dict[str, Any]:
     return {"kept": True, "where": _where_words(title, backend, refused), "note": text}
 
 
+RULE_SCOPES = ("agent", "project", "mine")
+
+
+def keep_rule(
+    name: str, text: str, scope: str, *, agent: str | None = None, task: str | None = None
+) -> dict[str, Any]:
+    """A rule the owner writes after editing an approval, for next time: for the agent that
+    made it, for the whole project, or in My memory (across clients, so it can't name one).
+    Kept with the task it came from, so it follows that task's 30-day rule for Google
+    Workspace content (services.workspace_retention)."""
+    if scope not in RULE_SCOPES:
+        raise RuleViolationError("A rule is for this agent, this project, or My memory.")
+    if scope == "project":
+        return keep(name, text, task)
+    text = _checked(text)
+    if scope == "agent":
+        if not agent:
+            raise RuleViolationError("No named agent made this. Keep it for this project instead.")
+        if why := refusal(text):
+            raise RuleViolationError(
+                f"That wasn't kept: {why}. Notes never hold secrets, tokens, or card or bank "
+                "numbers."
+            )
+        with session_scope() as session:
+            project = projects.get_project(session, name)
+            agents.get_agent(session, name, agent)  # it's this project's
+            rules = session.scalars(
+                select(MemoryNote.body).where(
+                    MemoryNote.project_id == project.id, MemoryNote.for_agent == agent
+                )
+            )
+            _refuse_copy(text, list(rules))
+            session.add(MemoryNote(project_id=project.id, backend=LOCAL, agent=None, body=text,
+                                   source_task=task, for_agent=agent))  # fmt: skip
+            title = project.title or project.name
+        return {"kept": True, "where": f"the {agent} agent's rules in {title}", "note": text}
+    with session_scope(commit=False) as session:
+        saved = mine_settings(session)
+        if not saved:
+            raise RuleViolationError(
+                "My memory isn't set up yet: Settings > Memory > My memory. Keep it for this "
+                "agent or project instead."
+            )
+        try:
+            text, removed = personal_memory.vetted(session, text)
+        except ToolError as error:
+            raise RuleViolationError(str(error)) from None
+        token = _token(session, str(saved["connection"]))
+        _refuse_copy(text, _same_place(session, None, MINE))
+    day = datetime.now(UTC).date().isoformat()
+    external = notion_api.add(token, _place(saved), text, None, day, task, saved_by=_owner_name())
+    with session_scope() as session:
+        session.add(_note_row(None, MINE, None, text, task, external))
+    return {"kept": True, "where": "My memory", "note": text,
+            **({"removed": removed} if removed else {})}  # fmt: skip
+
+
 def _write(
     token: str | None,
     saved: dict[str, Any],
@@ -1133,7 +1192,11 @@ def project_block(
         ))  # fmt: skip
 
     found = [("this project", n) for n in latest(MemoryNote.project_id == project.id,
-                                                 MemoryNote.backend == backend)]  # fmt: skip
+                                                 MemoryNote.backend == backend,
+                                                 MemoryNote.for_agent.is_(None))]  # fmt: skip
+    if agent is not None:  # the rules the owner gave this agent, first
+        rules = latest(MemoryNote.project_id == project.id, MemoryNote.for_agent == agent.name)
+        found = [("your rules", n) for n in rules] + found
     if settings_of(project).get("shared_notes", True):
         for kept, kind, where in ((shared_settings, NOTION, "shared notes"),
                                   (mine_settings, MINE, "my memory")):  # fmt: skip

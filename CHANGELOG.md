@@ -5,6 +5,16 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **Edit before you approve.** An approval's text (an email's subject and body, a post, a
+  comment) can be edited on its card. Who it goes to and what it acts on can't. The edited version
+  replaces it as a new approval, checked again from the start, with its own fingerprint, and it
+  always waits for Approve. The agent hears what you changed.
+- **Remember this for next time?** After an edit, keep a rule in your own words for the agent
+  that made it, the whole project, or My memory. Nothing is kept until you press Save. A rule for
+  one agent is read only by that agent.
+- **Try it.** After keeping a rule, run the routine again on up to 5 of its past cases as dry
+  runs, with the likely cost shown first.
+
 ## 0.1.0-beta.60 (2026-12-24)
 
 - **Recipes for the morning brief.** Three new starters, each paused until you turn it on:

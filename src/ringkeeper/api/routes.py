@@ -195,6 +195,21 @@ def get_thread(thread_id: str, session: SessionDep) -> ThreadOut:
     )
 
 
+def _editable(decision: Decision) -> list[dict[str, str]]:
+    """What the card can edit: a held call still waiting and not answered, not an undo."""
+    from ringkeeper.services import calls  # noqa: PLC0415 (calls reaches much of the app)
+
+    if (
+        decision.kind is not DecisionKind.APPROVE
+        or decision.status is not DecisionStatus.PENDING
+        or decision.answer
+        or decision.tool == undo.REVERT_TOOL
+        or not isinstance(decision.args, dict)
+    ):
+        return []
+    return calls.editable_fields(decision.args)
+
+
 def _decision_out(decision: Decision, owners: dict[str, str] | None = None) -> DecisionOut:
     session = object_session(decision)
     if owners is None:
@@ -214,6 +229,7 @@ def _decision_out(decision: Decision, owners: dict[str, str] | None = None) -> D
             "options": inbox.options(decision),
             "approval": inbox.is_approval(decision),
             "undo": undo.note_for(decision) if decision.kind is DecisionKind.APPROVE else None,
+            "editable": _editable(decision),
         }
     )
 

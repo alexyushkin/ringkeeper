@@ -67,7 +67,9 @@ working hours of 8:00 to 18:00. With one Google app for every client, that's abo
 A routine on a schedule has **Dry run** next to Test run: one run of its prompt where reading
 works and anything it would send, save or change is refused and listed instead. A routine that
 starts when something happens has **Dry run on it**, after Check match (below). Either costs
-what a run costs, and works while the routine is paused.
+what a run costs, and works while the routine is paused. After you edit one of a routine's
+approvals and keep a rule, **Try it** dry-runs it on up to 5 of its past cases
+([Edit before you approve](approvals.md#edit-before-you-approve)).
 
 ### How a routine notices new email or a payment
 

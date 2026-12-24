@@ -86,6 +86,37 @@ audit log. Use the service's own hosted page, or a token it issued.
 
 A held action expires after 24 hours if nobody answers.
 
+## Edit before you approve
+
+When the words are nearly right, fix them on the card instead of denying it. **Edit text** opens
+the words the action sends or saves: an email's subject and body, a post's text, a comment.
+Who it goes to, what it acts on, and which tool and connection do it can't be edited here: for
+those, deny it with a note.
+
+**Save** doesn't run anything. The edited version is a new approval in the old one's place, checked
+again from the start as if the agent had asked: the connection's link and never list, the
+client's Look only setting, card and bank numbers, the service's own checks, and whether it needs
+the connection's name typed. It has its own fingerprint, so nothing can change it between your Save
+and your Approve, and it always waits for **Approve**: it can't be trusted for an hour. The agent
+hears that you edited it, and which part.
+
+### Remember this for next time?
+
+After an edit, the card asks what to remember, so the same fix isn't needed again. Write it in
+your own words ("Sign replies Dana, and keep them under five lines") and choose who it's for:
+
+- **The agent** that made it: only that agent reads it, at the start of each run.
+- **This project:** every agent and task in the project reads it.
+- **My memory:** across every client, so it can't name one (see [My memory](services/notion.md#my-memory)).
+
+Nothing is kept until you press **Save**. **Not now** keeps nothing. A rule made from a Google
+Workspace email or document follows the 30-day rule for Workspace content.
+
+**Try it** then runs the same routine again on up to 5 of its past cases, as dry runs: reading
+works, and anything it would send or change is listed instead. The card shows what it's likely to
+cost first, from what those runs cost before, and nothing starts until you press it. It works on
+a routine's runs; an edit to a request you typed has no past cases to try.
+
 ## One post for several accounts
 
 When a task or an AI app posts the same thing to several of a client's accounts (Bluesky,

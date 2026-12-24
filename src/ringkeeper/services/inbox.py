@@ -725,7 +725,10 @@ def _op(decision: Decision) -> str:
 
 
 def trustable(decision: Decision) -> bool:
-    """Whether the card may offer to trust this: a service whose changes always ask can't."""
+    """Whether the card may offer to trust this: a service whose changes always ask can't, and
+    neither can a change the owner edited."""
+    if (decision.payload or {}).get("edited_from"):
+        return False
     args = decision.args or {}
     session = object_session(decision)
     config = (

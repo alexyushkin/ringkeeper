@@ -30,6 +30,8 @@ def grant(session: Session, decision: Decision, *, by: str, hours: int = HOURS) 
         raise RuleViolationError("Only a held action can be trusted.")
     if decision.tool == REVERT_TOOL:
         raise RuleViolationError("Undoing a change always asks.")
+    if (decision.payload or {}).get("edited_from"):
+        raise RuleViolationError("A change you edited always asks: approve it on its own.")
     config = _config(session, decision.instance)
     args = decision.args or {}
     why = destructive.reason(decision.service, decision.tool, args, config)

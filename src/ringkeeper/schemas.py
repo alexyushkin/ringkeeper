@@ -248,6 +248,8 @@ class DecisionOut(_Output):
     approval: bool = True
     # A held call: whether it can be undone once it runs (services.undo.note).
     undo: dict[str, Any] | None = None
+    # A held call still waiting: the text the card can edit, by path ("arguments.body").
+    editable: list[dict[str, str]] = []
     options: list[str]
     project: str | None
     instance: str | None

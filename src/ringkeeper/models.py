@@ -317,6 +317,8 @@ class MemoryNote(Base):
     source_task: Mapped[str | None] = mapped_column(Text)
     external_id: Mapped[str | None] = mapped_column(Text)
     external_seen: Mapped[str | None] = mapped_column(Text)
+    # A rule for one agent of the project only (kept here, whatever the project's backend).
+    for_agent: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
 
