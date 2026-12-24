@@ -5,6 +5,8 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+## 0.1.0-beta.60 (2026-12-24)
+
 - **Recipes for the morning brief.** Three new starters, each paused until you turn it on:
   **Call prep** (every weekday morning, today's meetings with people from outside and what to
   know, leaving out internal meetings and blocks), **Reply drafts** (a Gmail draft only for mail
