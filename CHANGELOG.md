@@ -5,6 +5,8 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+## 0.1.0-beta.62 (2026-12-24)
+
 - **Is a routine worth keeping?** Each routine's page shows its last 30 days: how many of the
   changes it asked you to approve you accepted as is, edited, denied or let run out, how often it
   ran, and its AI cost. Below half accepted as is, after at least 10, it suggests a look (Edit or
