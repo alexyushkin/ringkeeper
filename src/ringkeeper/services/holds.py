@@ -8,6 +8,8 @@ session is resumed with what happened to each, so the result reaches the
 agent and nothing is held twice.
 """
 
+from typing import cast
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -45,10 +47,15 @@ def label(decision: Decision) -> str:
 
 
 def _outcome(decision: Decision) -> str:
+    payload = decision.payload or {}
+    if payload.get("replaced_by"):
+        return f"{label(decision)}: the user edited it before deciding; the edited one follows."
+    edited = ", ".join(str(f) for f in cast(list[object], payload.get("edited") or []))
+    as_edited = f" as the user edited it ({edited})" if payload.get("edited_from") else ""
     match decision.status:
         case DecisionStatus.EXECUTED:
             result = (decision.result or "")[:RESULT_CHARS]
-            return f"{label(decision)}: approved and run. Result: {result or '(empty)'}"
+            return f"{label(decision)}: approved{as_edited} and run. Result: {result or '(empty)'}"
         case DecisionStatus.FAILED:
             return f"{label(decision)}: approved, but it failed: {decision.error}"
         case DecisionStatus.DENIED:

@@ -1,5 +1,6 @@
 "use client";
 
+import { EditText, LearnFromEdit, type Editable } from "@/components/approval-edit";
 import { useConnectionTitles } from "@/components/connection-form";
 import Link from "@/components/link";
 import { Markdown } from "@/components/markdown";
@@ -32,6 +33,7 @@ export interface Decision {
   args: Record<string, unknown> | null;
   payload: Record<string, unknown> | null;
   undo?: { possible: boolean; why: string | null; days: number } | null;
+  editable?: Editable[];
   task_id: string | null;
   thread_id: string | null;
   created_at: string;
@@ -226,6 +228,8 @@ export function DecisionCard({ decision, onDone, inline = false }: { decision: D
           <p className="text-sm">
             <strong>{decision.heading ?? "A change"}</strong> is waiting for your OK. Nothing has run yet.
           </p>
+          {typeof payload.edited_from === "string" ? <p className="text-xs text-muted">You edited this one. It was checked again, as if the agent had asked.</p> : null}
+          {typeof payload.edited_from === "string" && decision.status === "pending" ? <LearnFromEdit id={decision.id} agent={typeof payload.agent === "string" ? payload.agent : null} /> : null}
           {typeof payload.revert === "string" ? (
             <div className="space-y-2">
               <p className="text-sm">{payload.revert}</p>
@@ -289,7 +293,8 @@ export function DecisionCard({ decision, onDone, inline = false }: { decision: D
                 Deny
               </Button>
             </span>
-            {destructive || decision.tool === "revert_change" || decision.trustable === false ? null : (
+            <EditText key={decision.id} id={decision.id} fields={decision.editable ?? []} onEdited={onDone} />
+            {destructive || decision.tool === "revert_change" || decision.trustable === false || typeof payload.edited_from === "string" ? null : (
               <Button kind="ghost" busy={busy === "trust"} onClick={() => void trustAndApprove()}>
                 Approve, and trust this in {projectName(decision.project)} for 1 hour
               </Button>

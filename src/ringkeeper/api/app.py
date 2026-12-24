@@ -16,6 +16,7 @@ from ringkeeper.api import (
     convenience_routes,
     desktop_routes,
     developer_routes,
+    edit_routes,
     google_routes,
     live_routes,
     manage_routes,
@@ -202,6 +203,7 @@ def create_app() -> FastAPI:
     app.include_router(start_routes.router)
     app.include_router(convenience_routes.router)
     app.include_router(memory_routes.router)
+    app.include_router(edit_routes.router)
     if get_settings().mode == "desktop":
         app.include_router(desktop_routes.router)
     app.add_middleware(BodyLimit)

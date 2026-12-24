@@ -23,7 +23,9 @@ precise reason.
 import inspect
 import logging
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from functools import partial
 from typing import Any, cast
 
@@ -54,6 +56,7 @@ from ringkeeper.models import (
     AuditEvent,
     AuditOutcome,
     Decision,
+    DecisionStatus,
     Env,
     Instance,
     InstanceType,
@@ -661,7 +664,23 @@ async def run_call(call: ToolCall, vault: Vault) -> JSON:
     return result
 
 
-async def _run_checked(call: ToolCall, vault: Vault) -> JSON:
+@dataclass(frozen=True)
+class _Checked:
+    """A call past every check that comes before deciding whether it's held: the call as its
+    tool's screen leaves it, its spec, its target and authorization, and whether it writes."""
+
+    call: ToolCall
+    spec: ToolSpec
+    target: Target
+    auth: Authorized
+    is_write: bool
+
+
+async def _checked(call: ToolCall, vault: Vault) -> _Checked:
+    """Every check a call goes through before it's run or held: the link, the never list,
+    the link's scope, what can't be kept, its plan, the tool's own screen, Look only, a dry
+    run, and secrets in its arguments. Raises on the first that fails. An edited approval
+    goes through all of it again (`edit_held`)."""
     adapter = ADAPTERS[call.service]
     spec = adapter.tool(call.tool)
     auth = await anyio.to_thread.run_sync(_authorize_or_refuse, call, spec)
@@ -704,6 +723,18 @@ async def _run_checked(call: ToolCall, vault: Vault) -> JSON:
         raise RefusalError(
             "the arguments contain a secret value from the vault; refusing the call", reason
         )
+    return _Checked(call, spec, target, auth, is_write)
+
+
+async def _run_checked(call: ToolCall, vault: Vault) -> JSON:
+    checked = await _checked(call, vault)
+    call, spec, target, auth, is_write = (
+        checked.call,
+        checked.spec,
+        checked.target,
+        checked.auth,
+        checked.is_write,
+    )
 
     if not is_write:
         if _saves_a_copy(call, spec) and await _db(
@@ -775,7 +806,10 @@ async def _kept(pending: undo.Pending | None, target: Target, call: ToolCall, re
         logger.exception("couldn't keep %s for undo", call.tool)
 
 
-async def _hold(call: ToolCall, spec: ToolSpec, target: Target) -> JSON:
+async def _hold(
+    call: ToolCall, spec: ToolSpec, target: Target, *, replaces: str | None = None,
+    edited: list[str] | None = None,
+) -> JSON:  # fmt: skip
     precondition: JSON | None = None
     if spec.precondition is not None:
         try:
@@ -801,7 +835,13 @@ async def _hold(call: ToolCall, spec: ToolSpec, target: Target) -> JSON:
             logger.warning("couldn't name what %s changes: %s", call.tool, type(error).__name__)
 
     def hold(session: Session) -> tuple[str, str, str, dict[str, str]]:
+        before = _replaced(session, replaces) if replaces else None
         decision = decisions.hold(session, call, target.name, precondition=precondition)
+        if before is not None:  # the owner's edit of a held call: this one takes its place
+            decision.payload = {
+                **(decision.payload or {}), "edited_from": str(before.id), "edited": edited or [],
+            }  # fmt: skip
+            before.payload = {**(before.payload or {}), "replaced_by": str(decision.id)}
         if can_undo is not None:
             decision.payload = {**(decision.payload or {}), "undo": can_undo}
         if names:
@@ -842,6 +882,96 @@ HELD_FOR_AN_APP = (
     "written differently. Tell them it's waiting, give them the `open` link and what to "
     "click (`how`), and use check_approval with this decision_id to see what became of it."
 )
+
+
+# --- Editing a held call ---
+
+# What the owner may change on an approval card: the words a call sends or saves, never who
+# it goes to, what it acts on, or which tool or connection does it.
+EDITABLE = frozenset({
+    "body", "text", "message", "subject", "content", "html", "html_body", "text_body",
+    "description", "caption", "comment", "note", "notes", "title", "summary", "markdown",
+    "reply", "plain_text", "body_text", "body_html",
+})  # fmt: skip
+EDIT_MOST = 100_000
+EDIT_DEPTH = 4
+
+
+def editable_fields(args: JSON) -> list[dict[str, str]]:
+    """The text an approval card can edit: each a dotted path and its words. Only text that's
+    already there, under a name in EDITABLE, in objects (not lists), a few levels deep."""
+    found: list[dict[str, str]] = []
+
+    def walk(value: JSON, path: list[str]) -> None:
+        if len(path) >= EDIT_DEPTH:
+            return
+        for key, inner in value.items():
+            if isinstance(inner, dict):
+                walk(cast(JSON, inner), [*path, key])
+            elif isinstance(inner, str) and key.lower() in EDITABLE and len(inner) <= EDIT_MOST:
+                found.append({"path": ".".join([*path, key]), "value": inner})
+
+    walk(args, [])
+    return found
+
+
+def _with_edits(args: JSON, edits: dict[str, str]) -> JSON:
+    allowed = {f["path"] for f in editable_fields(args)}
+    unknown = sorted(set(edits) - allowed)
+    if unknown:
+        raise RuleViolationError(
+            f"Only the text can be edited here, not {', '.join(unknown)}. Ask the agent instead."
+        )
+    changed = deepcopy(args)
+    for path, text in edits.items():
+        if not isinstance(text, str) or len(text) > EDIT_MOST:  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise RuleViolationError("That text is too long.")
+        *parents, last = path.split(".")
+        place = changed
+        for part in parents:
+            place = cast(JSON, place[part])
+        place[last] = text
+    if changed == args:
+        raise RuleViolationError("Nothing changed, so there's nothing new to approve.")
+    return changed
+
+
+def _replaced(session: Session, ident: str) -> Decision:
+    """The held call an edit replaces: still waiting, and not answered yet. It's closed as
+    replaced, so its task waits for the edited one instead (services.holds)."""
+    old = decisions.get_decision(session, ident, lock=True)
+    if old.status is not DecisionStatus.PENDING or old.answer:
+        raise RuleViolationError("This was decided already, so it can't be edited.")
+    old.status = DecisionStatus.DENIED
+    old.decided_at = datetime.now(UTC)
+    old.decided_by = "owner"
+    old.reason = REPLACED
+    return old
+
+
+REPLACED = "Replaced by the version you edited"
+
+
+async def edit_held(ident: str, edits: dict[str, str], vault: Vault) -> str:
+    """The owner's edit of a held call's text. The edited call is a new held call, with its
+    own hash, after every check a call goes through (`_checked`), and it always waits for
+    approval: no trust for an hour, no running without asking. The one it replaces closes."""
+
+    def load(session: Session) -> ToolCall:
+        decision = decisions.get_decision(session, ident)
+        if decision.status is not DecisionStatus.PENDING or decision.answer:
+            raise RuleViolationError("This was decided already, so it can't be edited.")
+        if decision.tool == undo.REVERT_TOOL or (decision.payload or {}).get("revert"):
+            raise RuleViolationError("An undo can't be edited.")
+        return decisions.held_call(decision)
+
+    call = await _db(load)
+    call = replace(call, args=_with_edits(call.args, edits))
+    checked = await _checked(call, vault)
+    held = await _hold(
+        checked.call, checked.spec, checked.target, replaces=ident, edited=sorted(edits)
+    )
+    return str(held["decision_id"])  # the edited one, waiting for approval
 
 
 # --- Approval ---

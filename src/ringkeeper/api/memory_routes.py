@@ -29,7 +29,7 @@ NotionId = Annotated[str, Field(min_length=8, max_length=64, pattern=r"^[0-9a-fA
 def _note(note: MemoryNote) -> dict[str, Any]:
     return {
         "id": str(note.id), "note": note.body, "agent": note.agent, "task": note.source_task,
-        "backend": note.backend, "created_at": note.created_at,
+        "backend": note.backend, "created_at": note.created_at, "for_agent": note.for_agent,
         # Notion wouldn't take it yet (memory.send_waiting): it goes there once it can.
         "waiting": note.backend == memory.NOTION and note.external_id is None,
     }  # fmt: skip
