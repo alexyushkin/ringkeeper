@@ -5,6 +5,8 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+## 0.1.0-beta.61 (2026-12-24)
+
 - **Edit before you approve.** An approval's text (an email's subject and body, a post, a
   comment) can be edited on its card. Who it goes to and what it acts on can't. The edited version
   replaces it as a new approval, checked again from the start, with its own fingerprint, and it
