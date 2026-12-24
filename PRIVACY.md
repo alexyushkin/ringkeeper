@@ -1,6 +1,6 @@
 # Ringkeeper privacy policy
 
-Last updated: December 18, 2026
+Last updated: December 23, 2026
 
 Ringkeeper is a free, open-source app by Alexey Yushkin. This policy covers
 the Ringkeeper app and the access to Google accounts you give it.
