@@ -76,6 +76,7 @@ SECTIONS: tuple[tuple[str, str], ...] = (
 )
 KEPT_DAYS = 30
 WINDOW = timedelta(days=1)  # what went wrong, and replies drafted: the last day
+TO_CONFIRM = timedelta(days=7)  # a promise not confirmed in a week drops off the brief
 TITLE_MOST = 200
 WHY_MOST = 300
 # What failed: every ending that's a problem but "not done", which is said apart (digest).
@@ -181,9 +182,11 @@ def add(
     source: str | None = None,
     due: str | None = None,
     connection: str | None = None,
+    due_guessed: bool = False,
 ) -> dict[str, Any]:
     """One line in this client's part of the brief. The project is the token's; the source
-    must be on a site of one of the caller's connections; a line is never sent anywhere."""
+    must be on a site of one of the caller's connections; a line is never sent anywhere. A
+    promise waits for the owner's OK before it counts as due (`confirm`)."""
     if caller.project is None:
         raise RuleViolationError("only a verified caller can add to the brief")
     if kind not in KINDS:
@@ -241,6 +244,8 @@ def add(
         item.connection = named.name if named else None
         item.due_at = moment
         item.workspace = workspace
+        item.due_guessed = kind == "promise" and due_guessed
+        item.confirmed_at = None  # found again: the owner confirms it again
         item.created_at = datetime.now(UTC)
         session.flush()
         return {"added": True, "id": str(item.id), "section": _section_of(kind)}
@@ -290,6 +295,8 @@ class Line:
     # "url", ...}; the app makes the address.
     link: dict[str, Any] = field(default_factory=dict[str, Any])
     source: str = ""  # whose it is, as people say it: "Acme's Gmail"
+    confirm: bool = False  # a promise an agent found: due only once the owner confirms it
+    guessed: bool = False  # its date is the agent's guess
 
 
 def _local_day(now: datetime) -> tuple[datetime, datetime]:
@@ -341,7 +348,8 @@ def build(
             ))  # fmt: skip
 
     # Lines agents added: today's meetings, replies drafted in the last day, promises due by
-    # the end of today (late ones too, until Done).
+    # the end of today (late ones too, until Done) once the owner confirmed them, and promises
+    # still to confirm from the last week, whatever their date.
     items = session.scalars(
         select(BriefItem).where(BriefItem.created_at >= now - timedelta(days=KEPT_DAYS))
     ).all()
@@ -354,7 +362,10 @@ def build(
             continue
         if item.kind == "reply" and item.created_at < since:
             continue
-        if item.kind == "promise" and not (due and due < end):
+        unconfirmed = item.kind == "promise" and item.confirmed_at is None
+        if unconfirmed and item.created_at < now - TO_CONFIRM:
+            continue
+        if item.kind == "promise" and not unconfirmed and not (due and due < end):
             continue
         if item.kind == "cant_read" and item.created_at < since:
             continue
@@ -373,7 +384,8 @@ def build(
         sections[_section_of(item.kind)].append(Line(
             f"item:{item.id}", project.owner, name_of(project.owner), title, item.why or "",
             project=place, at=(due or item.created_at).isoformat(), link=link,
-            source=item.agent or "",
+            source=item.agent or "", confirm=unconfirmed,
+            guessed=item.kind == "promise" and item.due_guessed,
         ))  # fmt: skip
 
     sections["wrong"] = _went_wrong(session, now, since, keep, name_of, shown) + sections["wrong"]
@@ -513,6 +525,25 @@ def unmark(session: Session, key: str) -> None:
     session.execute(delete(BriefMark).where(BriefMark.key == key))
 
 
+def confirm(session: Session, ident: str, due: date | None = None) -> BriefItem:
+    """The owner says a promise an agent found is real, and when it's due: from then on it
+    counts as due. A date given here is the owner's, so it's no longer a guess."""
+    try:
+        item = session.get(BriefItem, uuid.UUID(ident))
+    except ValueError:
+        item = None
+    if item is None or item.kind != "promise":
+        raise RuleViolationError("That isn't a promise in the brief.")
+    if due is not None:
+        item.due_at = datetime.combine(due, time(23, 59)).astimezone().astimezone(UTC)
+        item.due_guessed = False
+    if item.due_at is None:
+        raise RuleViolationError("Say when it's due.")
+    item.confirmed_at = datetime.now(UTC)
+    session.flush()
+    return item
+
+
 def tomorrow_morning(settings: Settings, now: datetime | None = None) -> datetime:
     """Snooze: until tomorrow's brief, at the digest's time on this computer's clock."""
     local = (now or datetime.now(UTC)).astimezone()
@@ -561,8 +592,14 @@ def text(brief: dict[str, Any]) -> str:
     wrote from a client's email or calendar goes to a chat app."""
     day = date.fromisoformat(brief["day"])
     lines = [f"Ringkeeper brief, {day:%a %d %b}"]
-    counts = [f"{s['title']}: {len(s['lines'])}" for s in brief["sections"]]
+    counts = [
+        f"{s['title']}: {sum(1 for line in s['lines'] if not line.get('confirm'))}"
+        for s in brief["sections"]
+    ]
     lines.append(" · ".join(counts))
+    to_confirm = sum(1 for s in brief["sections"] for line in s["lines"] if line.get("confirm"))
+    if to_confirm:
+        lines.append(f"{to_confirm} promise{'s' if to_confirm != 1 else ''} to confirm")
     wrong = next(s for s in brief["sections"] if s["key"] == "wrong")["lines"]
     own = [w for w in wrong if not str(w["key"]).startswith(("item:", "task:"))]
     lines += [f"✖ {w['client_name']}: {w['title']}" for w in own[:5]]

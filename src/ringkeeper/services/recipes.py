@@ -35,6 +35,7 @@ transport: httpx2.BaseTransport | None = None  # tests answer for the link
 EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     "airtable": ("connection", "base", "table"),
     "gmail": ("connection",),
+    "calendar": ("connection",),
     "n8n": ("connection",),
     "vercel": ("connection", "project"),
     "github": ("connection", "repo"),

@@ -346,7 +346,24 @@ async def check_match(ident: str) -> dict[str, Any]:
 async def dry_run_routine(ident: str) -> dict[str, Any]:
     """One run on the event Check match shows: reading runs, and every change is refused and
     reported as what it would have done (services.dry_run). The model runs, so it costs what
-    a run costs, and counts toward the client's monthly cap."""
+    a run costs, and counts toward the client's monthly cap. A routine on a schedule (or run by
+    hand) has no event: its dry run is one run of its prompt, the same way."""
+    with session_scope(commit=False) as session:
+        on_event = routines.get_routine(session, ident).trigger == "event"
+    if not on_event:
+        with session_scope() as session:
+            routine = routines.get_routine(session, ident)
+            started = routines.start_run(session, get_settings(), routine, dry_run.TRIGGER)
+            admin_audit.record(
+                session, "routine.run", f"dry run of routine {routine.name}", by=OWNER,
+                project=routine.project.name,
+            )  # fmt: skip
+            return {
+                "run": str(started.run.id),
+                "task_id": str(started.task.id) if started.task else None,
+                "skipped": started.run.skipped,
+                "what": None,
+            }
     look, name = await _look(ident)
     if not look.found:
         raise RuleViolationError(look.why)

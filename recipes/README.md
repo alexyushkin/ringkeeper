@@ -21,6 +21,9 @@ You see everything in it before it's added, and its routines start paused.
 | `lead-follow-up` | Drafts a reply to a new lead sent to its webhook | - |
 | `data-sync-check` | Checks every morning that connected systems agree | - |
 | `inbox-triage` | Sorts new Gmail and drafts replies to urgent mail | Google |
+| `call-prep` | Today's meetings with people from outside, with what to know, in the morning brief | Google |
+| `reply-drafts` | A draft reply to new mail that needs an answer, in the morning brief | Google |
+| `promises-from-calls` | What people promised on the day's calls, for you to confirm, in the morning brief | Fireflies, Granola or Otter |
 | `forward-an-email` | Does what your note says on an email you forward to yourself | Google |
 | `airtable-new-record` | Checks a new Airtable record for missing or odd fields | Airtable |
 | `monthly-housekeeping` | Lists stale records, idle automations and expiring keys | - |

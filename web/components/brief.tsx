@@ -28,6 +28,8 @@ interface Line {
   at: string | null;
   link: Where;
   source: string;
+  confirm: boolean; // a promise an agent found: due only once you confirm it
+  guessed: boolean; // its date is the agent's guess
 }
 
 interface Brief {
@@ -79,6 +81,25 @@ function Open({ link }: { link: Where }) {
   );
 }
 
+/** A day on this computer's calendar, as a date box wants it: 2026-12-24. */
+function localDay(at: string): string {
+  const day = new Date(at);
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+}
+
+/** A promise an agent found: you say it's real, and when it's due (the agent's date, or yours). */
+function ConfirmPromise({ at, onConfirm }: { at: string | null; onConfirm: (due: string) => void }) {
+  const [due, setDue] = useState(at ? localDay(at) : "");
+  return (
+    <span className="flex items-center gap-1">
+      <input type="date" aria-label="Due" value={due} onChange={(event) => setDue(event.target.value)} className="min-h-11 rounded-xl border border-control bg-surface px-2 text-sm" />
+      <Button onClick={() => onConfirm(due)} label={`Confirm, due ${due}`}>
+        Confirm
+      </Button>
+    </span>
+  );
+}
+
 /** When, as the section needs it: a meeting's time, a promise's day, or how long ago. */
 function when(section: string, at: string | null): string {
   if (!at) return "";
@@ -98,6 +119,16 @@ export function BriefCard({ client }: { client?: string }) {
   });
   const data = brief.data;
   if (!data || (data.quiet && !data.clients.length)) return null; // no client yet: nothing to brief
+
+  async function confirm(key: string, due: string) {
+    setError(null);
+    try {
+      await api(`brief/promises/${key.replace(/^item:/, "")}/confirm`, { method: "POST", json: due ? { due } : {} });
+      brief.reload();
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : String(problem));
+    }
+  }
 
   async function mark(key: string, state: "done" | "snoozed") {
     setError(null);
@@ -140,8 +171,15 @@ export function BriefCard({ client }: { client?: string }) {
                     </p>
                     <p className="break-words">{line.title}</p>
                     {line.why ? <p className="text-xs text-muted">{line.why}</p> : null}
+                    {line.confirm || line.guessed ? (
+                      <p className="mt-1 flex gap-1">
+                        {line.confirm ? <Badge tone="warn">Needs your OK</Badge> : null}
+                        {line.guessed ? <Badge>date guessed</Badge> : null}
+                      </p>
+                    ) : null}
                   </div>
                   <Open link={line.link} />
+                  {line.confirm ? <ConfirmPromise at={line.at} onConfirm={(due) => void confirm(line.key, due)} /> : null}
                   <Button kind="ghost" onClick={() => void mark(line.key, "done")} label={`Done: ${line.title}`}>
                     Done
                   </Button>

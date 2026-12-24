@@ -61,7 +61,11 @@ def two_clients(database_url: str, tmp_path: Path) -> None:
 
 
 def _add(caller: Caller, kind: str, title: str, **fields: str | None) -> str:
-    return str(brief.add(caller, kind, title, **fields)["id"])
+    said = brief.add(
+        caller, kind, title, why=fields.get("why"), source=fields.get("source"),
+        due=fields.get("due"), connection=fields.get("connection"),
+    )  # fmt: skip
+    return str(said["id"])
 
 
 def _section(found: dict[str, Any], key: str) -> list[str]:
@@ -157,6 +161,9 @@ def test_the_five_sections_in_order_each_line_with_a_link() -> None:
     ]
     for ident in lines:
         _at(ident, MORNING - timedelta(hours=1))
+    with session_scope() as session:  # promises count once the owner confirms them
+        for ident in lines[3:5]:
+            brief.confirm(session, ident)
     call = ToolCall(Caller("acme-web", "s1", "t1"), InstanceType.HTTP, "request", "acme-cal",
                     {"method": "POST", "path": "/events"})  # fmt: skip
     with session_scope() as session:

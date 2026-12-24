@@ -100,7 +100,7 @@ interface Schedule {
 type Template = Partial<RoutineData> & { name: string; prompt: string; trigger: RoutineData["trigger"] };
 
 /** Sources that are looked at (and so can be filtered); a webhook or a folder runs on each call or file. */
-const WATCHED = ["gmail", "stripe", "slack", "airtable", "n8n", "vercel", "github"];
+const WATCHED = ["gmail", "calendar", "stripe", "slack", "airtable", "n8n", "vercel", "github"];
 
 const DAYS: [string, string][] = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]];
 const TEMPLATE_HELP: Record<string, string> = {
@@ -108,6 +108,7 @@ const TEMPLATE_HELP: Record<string, string> = {
   "daily-digest": "Weekday mornings: what changed and what needs you.",
   "lead-follow-up": "When a lead comes in: a follow-up email, as a draft.",
   "client-replied": "When a client emails: a reply, as a draft for you to check.",
+  "meeting-soon": "An hour or two before a meeting with someone from outside: what to know, in your brief.",
   "invoice-paid": "When a Stripe invoice is paid: a thank-you, as a draft.",
   "payment-failed": "When a Stripe payment fails: who, how much and what to do, on your phone.",
   "weekly-report": "Friday afternoons: the week, for the client.",
@@ -418,6 +419,7 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
               ["folder", "A file is added to the project's folder"],
               ["airtable", "A record is added to an Airtable table"],
               ["gmail", "A matching email arrives (Google account)"],
+              ["calendar", "A meeting with people from outside is coming up (Google account)"],
               ["stripe", "Something happens in Stripe (an invoice is paid, a payment fails)"],
               ["slack", "Someone posts in a Slack channel"],
               ["n8n", "An n8n workflow run fails"],
@@ -437,6 +439,12 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
             <>
               <Select label="Google account" value={watch.connection ?? ""} onChange={(v) => setWatch((w) => ({ ...w, connection: v }))} options={[["", "Choose…"], ...ofType("google")]} />
               <Field label="Which emails (Gmail search)" value={watch.query ?? ""} onChange={(v) => setWatch((w) => ({ ...w, query: v }))} placeholder="from:@acme.example subject:quote" />
+            </>
+          ) : null}
+          {source === "calendar" ? (
+            <>
+              <Select label="Google account" value={watch.connection ?? ""} onChange={(v) => setWatch((w) => ({ ...w, connection: v }))} options={[["", "Choose…"], ...ofType("google")]} />
+              <p className="text-xs text-muted">Looks once an hour at the next two hours of the primary calendar, so each meeting starts one run, one to two hours ahead. Internal meetings, blocks, all-day events and declined ones are left out. Each look is one of Google&apos;s daily requests.</p>
             </>
           ) : null}
           {source === "stripe" ? (
@@ -494,8 +502,8 @@ export function RoutineForm({ project, agents, start, existing, onSaved, onCance
               {WATCHED.includes(source) ? (
                 <Select
                   label="Check every"
-                  value={String(watch.every_minutes ?? 2)}
-                  onChange={(v) => setWatch((w) => ({ ...w, every_minutes: Number(v) === 2 ? undefined : Number(v) }))}
+                  value={String(watch.every_minutes ?? (source === "calendar" ? 60 : 2))}
+                  onChange={(v) => setWatch((w) => ({ ...w, every_minutes: Number(v) === (source === "calendar" ? 60 : 2) ? undefined : Number(v) }))}
                   options={EVERY_MINUTES.map((m): [string, string] => [String(m), m === 1 ? "minute" : m === 60 ? "hour" : `${m} minutes`])}
                 />
               ) : null}

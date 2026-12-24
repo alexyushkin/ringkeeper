@@ -5,6 +5,21 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **Recipes for the morning brief.** Three new starters, each paused until you turn it on:
+  **Call prep** (every weekday morning, today's meetings with people from outside and what to
+  know, leaving out internal meetings and blocks), **Reply drafts** (a Gmail draft only for mail
+  that needs an answer, nothing sent) and **Promises from calls** (what people promised on the
+  day's Fireflies, Granola or Otter calls).
+- **Promises wait for your OK.** A promise an agent found shows Needs your OK, with its date
+  marked as guessed when nobody said one. Confirm it, with your own date if you like, and only
+  then does it count as due.
+- **Before a meeting.** A routine can start when a meeting with people from outside is coming up
+  in a Google account's calendar: one look an hour at the next two hours, about 24 of Google's
+  daily requests per account, or 10 within working hours. Calendar events follow the 30-day
+  rule like Gmail's.
+- **Dry run for scheduled routines.** A routine on a schedule has Dry run next to Test run:
+  reading works, and anything it would send or change is listed instead.
+
 ## 0.1.0-beta.59 (2026-12-23)
 
 - **Morning brief.** Home opens on **Today**: one card for the day across every client, in five
