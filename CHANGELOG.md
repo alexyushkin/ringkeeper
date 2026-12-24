@@ -5,6 +5,8 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+## 0.1.0-beta.63 (2026-12-24)
+
 - **Fixed: a backup that reached Google Drive could be shown as failed** on a server install, when
   the upload ended very quickly. It could also undo the Google account just chosen for backups. The
   desktop app wasn't affected.
