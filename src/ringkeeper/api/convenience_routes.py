@@ -4,7 +4,7 @@ digest, what's pinned and recent, and offering a project's own keys as connectio
 import json
 import threading
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import unquote
@@ -191,6 +191,16 @@ def mark_brief_line(data: BriefMarkIn, session: WriteSessionDep) -> None:
 @router.delete("/brief/marks", status_code=204)
 def unmark_brief_line(key: str, session: WriteSessionDep) -> None:
     brief.unmark(session, key)
+
+
+class PromiseIn(Input):
+    due: date | None = None  # the owner's date; left out, the one the agent gave
+
+
+@router.post("/brief/promises/{ident}/confirm", status_code=204)
+def confirm_promise(ident: str, data: PromiseIn, session: WriteSessionDep) -> None:
+    """A promise an agent found is real: from now on it counts as due."""
+    brief.confirm(session, ident, data.due)
 
 
 # --- Help > Ask ---

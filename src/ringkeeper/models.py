@@ -523,6 +523,9 @@ class BriefItem(Base):
     connection: Mapped[str | None] = mapped_column(Text)
     due_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # a meeting's start too
     workspace: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # A promise: its date is the agent's guess, and it counts as due only once confirmed.
+    due_guessed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
 

@@ -61,6 +61,7 @@ if TYPE_CHECKING:
 
 EVERY_MINUTES = 2  # how often a watch looks, unless a routine says otherwise
 MCP_GMAIL_MINUTES = 10  # Gmail on Google's own servers: each look counts as 10
+CALENDAR_MINUTES = 60  # a calendar reads two hours ahead: hourly is enough notice
 MIN_MINUTES, MAX_MINUTES = 1, 60
 TIMEOUT_SECONDS = 60.0
 CLOCKS = timedelta(minutes=1)  # the service's clock and ours may differ this much
@@ -72,11 +73,14 @@ SEARCH_MATCHES = "_search_matches"  # Gmail: the routines whose own search found
 
 def every(config: Mapping[str, Any]) -> timedelta:
     """How often a watch looks: the routine's own choice, or 2 minutes. Gmail on Google's
-    own servers: 10, since each look there counts as 10 of Google's daily 5,000."""
+    own servers: 10, since each look there counts as 10 of Google's daily 5,000. A calendar:
+    60, since each look reads the next two hours."""
     given = config.get("every_minutes")
     default = (
         MCP_GMAIL_MINUTES
         if config.get("_route") == "mcp" and config.get("source") == "gmail"
+        else CALENDAR_MINUTES
+        if config.get("source") == "calendar"
         else EVERY_MINUTES
     )
     try:

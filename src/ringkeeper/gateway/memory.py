@@ -133,6 +133,13 @@ def build_memory_server(current_caller: Callable[[], Caller]) -> FastMCP:
         connection: Annotated[
             str | None, Field(description="cant_read: which connection.", max_length=200)
         ] = None,
+        due_guessed: Annotated[
+            bool,
+            Field(
+                description='A promise whose date nobody said ("next week"): true, and due is '
+                "your best guess. The owner confirms every promise before it counts as due."
+            ),
+        ] = False,
         client: ClientArg = None,
     ) -> dict[str, Any]:
         """Put one line in this client's part of the owner's morning brief. It only shows the
@@ -141,7 +148,7 @@ def build_memory_server(current_caller: Callable[[], Caller]) -> FastMCP:
         try:
             caller = await anyio.to_thread.run_sync(_for, current_caller(), client)
             return await anyio.to_thread.run_sync(
-                brief.add, caller, kind, title, why, source, due, connection
+                brief.add, caller, kind, title, why, source, due, connection, due_guessed
             )
         except RingkeeperError as error:
             raise McpToolError(scrub(str(error))) from None

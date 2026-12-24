@@ -129,6 +129,24 @@ An agent can only add to its own client's part, and every line needs a link to w
 from, on the site of one of that agent's connections; a line without one isn't added. The card
 puts the parts together with plain code: building it runs no AI and costs nothing.
 
+Three [recipes](recipes.md) fill it. Each starts paused: try it with **Dry run** first.
+
+- **Call prep:** every weekday at 6:30, today's meetings with people from outside, each with
+  what to know before it. Internal meetings and blocks are left out. Its second routine,
+  **Before a meeting**, takes a fresh look one to two hours before each one.
+- **Reply drafts:** when new email arrives, a draft reply only to mail that needs an answer
+  from you, saved in Gmail as a draft. Nothing is sent.
+- **Promises from calls:** every weekday at 18:00, what people promised on the day's calls,
+  from Fireflies, Granola or Otter.
+
+**Promises wait for your OK.** A promise an agent found shows **Needs your OK**, with its date
+(marked **date guessed** when nobody said one). Change the date if you like and press
+**Confirm**: only then does it count as due. One you don't confirm drops off after a week.
+
+**What it costs.** Building the card costs nothing. The recipes' runs cost what any run costs:
+roughly a few cents each with an API key, about 25 cents per client a morning for all three on
+Sonnet, or a cent or two on Haiku. On a Claude plan they count toward the plan's limits instead.
+
 **What the brief never does.** It doesn't send, book or change anything. Approvals, typed
 confirmations and never lists stay as they are. Lines are kept 30 days at most, and lines an
 agent made from Google Workspace content go when its Google connection does.

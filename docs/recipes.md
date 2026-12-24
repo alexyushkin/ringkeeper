@@ -13,8 +13,10 @@ file with anything else in it is refused.
 On a project's Routines, **New routine** shows the routine templates and, below them,
 **recipes**:
 
-- **The starters:** 15 common jobs, from fixing a failed n8n run to a weekly client report,
-  acting on an email you forward to yourself, or checking a site's speed every week.
+- **The starters:** 18 common jobs, from fixing a failed n8n run to a weekly client report,
+  acting on an email you forward to yourself, or checking a site's speed every week. Three of
+  them fill the [morning brief](working-faster.md#morning-brief): **Call prep**, **Reply
+  drafts** and **Promises from calls**.
 - **Import a recipe from a file or a link:** a `.json` file, or an https link to one. A GitHub
   page for a file works too, like
   `https://github.com/alexyushkin/ringkeeper-recipes/blob/main/daily-digest.json`. Shared

@@ -57,10 +57,12 @@ them on the app's own client, which is where they are:
   AI-agent one.
 
 Everything a model drives goes through Google's servers: agents' tool calls, approved changes
-(the arguments a model wrote), recipes, and routines' Gmail triggers. A Gmail trigger has no
-model itself, but what it finds goes into an agent's prompt, so it reads through Google's
-servers too: it searches recent mail every 10 minutes (each search counts as 10 of the
-5,000) and keeps what it has seen, since Google's Gmail server has no "what's new since".
+(the arguments a model wrote), recipes, and routines' Gmail and Calendar triggers. A trigger
+has no model itself, but what it finds goes into an agent's prompt, so it reads through Google's
+servers too. Gmail's searches recent mail every 10 minutes (each search counts as 10 of the
+5,000) and keeps what it has seen, since Google's Gmail server has no "what's new since". The
+Calendar's reads the next two hours with one `list_events` an hour (1 request each), since
+Google's Calendar server has no sync token or push either.
 
 ## How long Workspace content is kept
 
@@ -69,10 +71,10 @@ disconnect. What's built from it (memory, summaries) may be kept 30 days at most
 keeps both 30 days at most, and nothing once the connection is removed
 (`services.workspace_retention`, daily and on removal):
 - the transcripts and saved agent state of sessions given Workspace content;
-- those tasks' summaries, and the prompts of tasks a Gmail event started;
+- those tasks' summaries, and the prompts of tasks a Gmail or Calendar event started;
 - Workspace calls' arguments and results in held approvals and the audit log. The log keeps
   who did what and when; its append-only guard takes this one change and no other;
-- the Gmail event log, and what routine runs kept of each event;
+- the Gmail and Calendar event log, and what routine runs kept of each event;
 - memory notes those tasks wrote, in Notion via its trash;
 - the morning brief's lines those tasks added.
 

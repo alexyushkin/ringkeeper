@@ -25,7 +25,8 @@ project, then its agent; you can create the agent right there):
 - **On a schedule:** every day, weekdays, chosen days, monthly or every few
   hours, at a time in your time zone. After the computer slept, one run makes
   up for the missed ones.
-- **When something happens:** a new email matching a search, an event in
+- **When something happens:** a new email matching a search, a meeting with people from
+  outside coming up in the calendar, an event in
   Stripe (an invoice paid, a payment failed), a message in a client's Slack
   channel, a new Airtable record, a file added
   to the project's folder, or its webhook being called (on this computer only). Or something going wrong: see Automation watch below.
@@ -41,10 +42,32 @@ minutes, a dollar cap with an API key) and runs per day keep it in check. Pause
 one routine, a project's, or all of them (also from the tray).
 
 Templates to start from. When something happens: draft a reply when a client writes,
+prepare for a meeting,
 thank a client when an invoice is paid, tell me when a payment fails, fix a failed
 automation, a new-lead follow-up draft. On a schedule: daily digest, weekly report, data
 sync check. Below them are [recipes](recipes.md): an agent with its
 routines, from the starters, a file or a link.
+
+### Before a meeting
+
+**A meeting with people from outside is coming up** watches a Google account's primary
+calendar. It looks once an hour at the next two hours, so each meeting starts one run, one to
+two hours before it begins. Internal meetings (everyone from the account's own domain), blocks
+and focus time, all-day events, cancelled ones and meetings the account declined are left out.
+What's in the calendar when you turn it on doesn't count; a meeting moved to a new time is a
+new one. The run gets `{{event.what}}`, `{{event.start}}`, `{{event.attendees}}` and
+`{{event.link}}`.
+
+Each look is one of Google's daily requests: about 24 a day per Google account, or 10 within
+working hours of 8:00 to 18:00. With one Google app for every client, that's about 50 a day at
+5 clients, 200 at 20 and 500 at 50, of Google's free 5,000 for Calendar.
+
+### Dry runs
+
+A routine on a schedule has **Dry run** next to Test run: one run of its prompt where reading
+works and anything it would send, save or change is refused and listed instead. A routine that
+starts when something happens has **Dry run on it**, after Check match (below). Either costs
+what a run costs, and works while the routine is paused.
 
 ### How a routine notices new email or a payment
 

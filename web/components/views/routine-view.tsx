@@ -65,6 +65,11 @@ export function RoutineView({ id }: { id: string }) {
         <Button kind={r.paused ? "primary" : "secondary"} onClick={() => act("run", { test: r.paused }, r.paused ? "Test run started: its result shows below." : "Started.")}>
           {r.paused ? "Test run" : "Run now"}
         </Button>
+        {r.trigger !== "event" ? (
+          <Button kind="ghost" onClick={() => act("dry-run", {}, "Dry run started: it reads only, and its result below lists what it would have done.")}>
+            Dry run
+          </Button>
+        ) : null}
         <Button kind={r.paused ? "secondary" : "ghost"} onClick={() => act("paused", { paused: !r.paused }, r.paused ? "Turned on." : "Paused.")}>
           {r.paused ? "Turn on" : "Pause"}
         </Button>

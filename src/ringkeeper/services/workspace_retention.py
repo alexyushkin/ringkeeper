@@ -9,10 +9,10 @@ What goes, after 30 days (`expire`, once a day) or at once when the connection i
 
 - the transcripts of sessions that were given it (`workspace_reads`, written by the gateway),
   and their tasks' saved agent state;
-- those tasks' summaries, and the prompts of tasks a Gmail event started;
+- those tasks' summaries, and the prompts of tasks a Gmail or Calendar event started;
 - the audit log's arguments and results for Workspace calls: who, what and when stay;
 - held approvals' arguments and results for Workspace calls;
-- the Gmail event log, and what routine runs kept of a Gmail event;
+- the Gmail and Calendar event log, and what routine runs kept of such an event;
 - memory notes those tasks wrote (in Notion, to its trash);
 - the morning brief's lines those tasks added (services.brief);
 - automatic backups past 4 (they're weekly: services.backup);
@@ -59,6 +59,8 @@ BACKUP_COPIES = 4  # weekly: none much older than 4 weeks
 READS_KEPT = timedelta(days=60)  # long after anything they point to has gone
 SERVICES = (InstanceType.GOOGLE, InstanceType.GMAIL, InstanceType.MAILBOX)
 GMAIL_SOURCE = "gmail"
+# Event sources that read Workspace content: their event log and what runs kept of it go too.
+WORKSPACE_SOURCES = (GMAIL_SOURCE, "calendar")
 EXPIRED = "Removed after 30 days: Google Workspace content (Google's rules for AI tools)."
 REMOVED = "Removed with its Google connection (Google's rules for AI tools)."
 TERMINAL = (
@@ -156,7 +158,7 @@ def forget_connection(
     gone.add("undo", undo.remove_connection(name))
     session.execute(
         delete(TriggerCursor).where(
-            TriggerCursor.connection == name, TriggerCursor.source == GMAIL_SOURCE
+            TriggerCursor.connection == name, TriggerCursor.source.in_(WORKSPACE_SOURCES)
         )
     )
     running = _running_tasks(session, name)
@@ -204,7 +206,7 @@ def _gmail_routines(session: Session, connection: str | None) -> list[uuid.UUID]
     found: list[uuid.UUID] = []
     for ident, event in session.execute(select(Routine.id, Routine.event)).tuples():
         said: dict[str, Any] = event or {}
-        if said.get("source") != GMAIL_SOURCE:
+        if said.get("source") not in WORKSPACE_SOURCES:
             continue
         if connection is None or said.get("connection") == connection:
             found.append(ident)
@@ -228,7 +230,7 @@ def _purge(
     mailboxes = _gmail_mailboxes(session, vault)
     gone.add("audit_entries", _redact_audit(session, now, cutoff, connection, mailboxes))
     gone.add("approvals", _redact_decisions(session, now, note, cutoff, connection, mailboxes))
-    events = delete(TriggerEvent).where(TriggerEvent.source == GMAIL_SOURCE)
+    events = delete(TriggerEvent).where(TriggerEvent.source.in_(WORKSPACE_SOURCES))
     if connection is not None:
         events = events.where(TriggerEvent.connection == connection)
     if cutoff is not None:

@@ -12,6 +12,7 @@ from ringkeeper.models import InstanceType
 from ringkeeper.services.triggers.base import Source
 from ringkeeper.services.triggers.sources import (
     airtable,
+    calendar,
     github,
     gmail,
     n8n,
@@ -21,7 +22,7 @@ from ringkeeper.services.triggers.sources import (
     website,
 )
 
-ALL = (gmail, stripe, slack, airtable, n8n, vercel, github, website)
+ALL = (gmail, calendar, stripe, slack, airtable, n8n, vercel, github, website)
 SOURCES: dict[str, Source] = {module.NAME: cast(Source, module) for module in ALL}
 
 
