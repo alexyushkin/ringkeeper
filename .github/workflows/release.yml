@@ -255,7 +255,20 @@ jobs:
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && updater=true
           echo "{\"bundle\": {\"createUpdaterArtifacts\": $updater}}" > "$RUNNER_TEMP/release.json"
           rm -rf target/release/bundle
-          npx --yes "$TAURI_CLI" build --ci --config bundle/macos.json --config "$RUNNER_TEMP/release.json"
+          config=(--config bundle/macos.json --config "$RUNNER_TEMP/release.json")
+          npx --yes "$TAURI_CLI" build --ci --no-bundle "${config[@]}"
+          # Making the .dmg fails now and then on the slow Intel runners. Try that part again, not
+          # the whole build; --verbose shows what its script says, which is hidden otherwise.
+          for try in 1 2 3; do
+            if npx --yes "$TAURI_CLI" bundle --ci --verbose "${config[@]}"; then break; fi
+            [ "$try" -lt 3 ] || { echo "::error::Packaging failed 3 times."; exit 1; }
+            echo "::warning::Packaging failed (try $try of 3): trying again."
+            # What a failed try leaves behind: its disk image, maybe still mounted.
+            hdiutil info | awk '/^image-path/ {ours = /target\/release\/bundle/} ours && /^\/dev\/disk[0-9]+[ \t]/ {print $1}' |
+              while read -r disk; do hdiutil detach "$disk" -force || true; done
+            rm -rf target/release/bundle
+            sleep 30
+          done
           # Both Macs build the same name: each update file gets its own.
           for file in target/release/bundle/macos/Ringkeeper.app.tar.gz*; do
             if [ -e "$file" ]; then mv "$file" "${file/Ringkeeper.app/Ringkeeper_${{ matrix.arch }}.app}"; fi
