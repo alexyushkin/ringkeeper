@@ -23,7 +23,7 @@ from tests.helpers import make_project
 
 pytestmark = pytest.mark.anyio
 KEY = "AIza" + "S" * 35
-PAGE = "https://www.geninfos.com/"
+PAGE = "https://www.graniteink.example/"
 
 
 def lighthouse(url: str) -> dict[str, Any]:
@@ -128,8 +128,8 @@ async def test_the_answer_is_what_people_act_on(google: FakeGoogle) -> None:
 @pytest.mark.parametrize(
     ("query", "said"),
     [
-        ({"url": "geninfos.com"}, "full address"),
-        ({"url": "ftp://geninfos.com/"}, "full address"),
+        ({"url": "graniteink.example"}, "full address"),
+        ({"url": "ftp://graniteink.example/"}, "full address"),
         ({"url": PAGE, "strategy": "tablet"}, "mobile or desktop"),
         ({"url": PAGE, "category": "speed"}, "isn't a score"),
     ],
@@ -178,7 +178,7 @@ def add(name: str, which: str) -> None:
 
 def test_a_speed_recipe_offers_only_pagespeed_connections(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-web", owner="general-informatics")
+        make_project(session, "gi-web", owner="granite-inkworks")
     add("my-pagespeed", "pagespeed")
     add("my-clerk", "clerk")
     weekly = recipes.starters()["weekly-speed-check"]
@@ -198,7 +198,7 @@ def test_a_speed_recipe_offers_only_pagespeed_connections(database_url: str) -> 
 
 def test_an_export_names_the_business_system(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-web", owner="general-informatics")
+        make_project(session, "gi-web", owner="granite-inkworks")
     add("my-pagespeed", "pagespeed")
     weekly = recipes.starters()["weekly-speed-check"]
     with session_scope() as session:

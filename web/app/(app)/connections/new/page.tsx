@@ -86,7 +86,7 @@ function NewConnection() {
         <ClaudeNote />
         <Card className="space-y-3">
           <Select label="Client" value={picked} onChange={setPicked} options={[["", "Choose…"], ...clients.map((c): [string, string] => [c.slug, c.name]), [NEW, "A new client…"]]} />
-          {picked === NEW ? <Field label="Client's name" value={typed} onChange={setTyped} placeholder="General Informatics LLC" /> : null}
+          {picked === NEW ? <Field label="Client's name" value={typed} onChange={setTyped} placeholder="Granite Inkworks LLC" /> : null}
           <div className="flex flex-wrap gap-2">
             <Button kind="primary" disabled={!chosen} onClick={() => setClient(chosen)}>
               Next

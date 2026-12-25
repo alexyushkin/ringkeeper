@@ -25,7 +25,7 @@ from ringkeeper.vault import Secret, get_vault
 
 pytestmark = pytest.mark.anyio
 PAGES: list[dict[str, Any]] = [
-    {"id": "111", "name": "General Informatics", "token": "page-token-1", "instagram": None},
+    {"id": "111", "name": "Granite Inkworks", "token": "page-token-1", "instagram": None},
     {"id": "222", "name": "Second Page", "token": "page-token-2",
      "instagram": {"id": "901", "username": "second"}},
 ]  # fmt: skip
@@ -278,7 +278,7 @@ class Meta:
     def __init__(self) -> None:
         self.requests: list[httpx2.Request] = []
         self.pages: list[dict[str, Any]] = [
-            {"id": "111", "name": "General Informatics", "access_token": "pt-1"},
+            {"id": "111", "name": "Granite Inkworks", "access_token": "pt-1"},
             {"id": "222", "name": "Second", "access_token": "pt-2",
              "instagram_business_account": {"id": "901", "username": "second"}},
         ]  # fmt: skip

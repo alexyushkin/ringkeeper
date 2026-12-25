@@ -42,7 +42,7 @@ def folder(tmp_path: Path, database_url: str) -> Path:
     (root / ".env").write_text("SECRET=1\n", encoding="utf-8")
     (root / "big.bin").write_bytes(b"x" * (task_files.ATTACH_BYTES + 1))
     with session_scope() as session:
-        make_project(session, "gi-shop", owner="General Informatics LLC", workspace_path=str(root))
+        make_project(session, "gi-shop", owner="Granite Inkworks LLC", workspace_path=str(root))
     return root
 
 

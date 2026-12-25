@@ -49,7 +49,7 @@ class Api:
                 if self.nameless:
                     return httpx2.Response(500, json={"error": {"message": "no"}})
                 return httpx2.Response(200, json={"results": [{
-                    "customer": {"descriptiveName": "General Informatics"},
+                    "customer": {"descriptiveName": "Granite Inkworks"},
                     "campaignBudget": {"name": "Spring promo"},
                     "campaign": {"name": "Spring"},
                     "adGroup": {"name": "Windows"},
@@ -200,7 +200,7 @@ async def test_the_card_says_what_it_is_by_googles_name(
 ) -> None:
     money = await named_card(name, body)
     assert (money["who"], money["counterparty"], money["counterparty_id"]) == (who, called, ident)
-    assert (money["which"], money["account"]) == ("Customer", "General Informatics")
+    assert (money["which"], money["account"]) == ("Customer", "Granite Inkworks")
     assert money["account_id"] == "1234567890"
     assert len(api.named) == 1  # one report, so one of the day's operations
     assert asked in api.named[0]
@@ -212,7 +212,7 @@ async def test_a_new_campaign_has_only_a_customer_to_look_up(api: Api) -> None:
     money = await named_card("create_campaign", body)
     assert (money["who"], money["counterparty"]) == ("New campaign", "Spring")
     assert money["counterparty_id"] == ""
-    assert money["account"] == "General Informatics"
+    assert money["account"] == "Granite Inkworks"
 
 
 async def test_held_with_google_unreachable_the_card_shows_the_ids(api: Api) -> None:

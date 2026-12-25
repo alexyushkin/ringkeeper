@@ -1,7 +1,7 @@
 """A project's title: `projects.title`, its name as people read it.
 
-A project's `name` is a slug URLs, IDs and the AI use ("geninfos-web"). The title
-is what the app shows ("geninfos.com website"), and can be changed without touching
+A project's `name` is a slug URLs, IDs and the AI use ("graniteink-web"). The title
+is what the app shows ("graniteink.example website"), and can be changed without touching
 the name. The name as typed wasn't kept until now, so existing projects get one from
 their slug. Runs on both databases.
 

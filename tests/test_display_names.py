@@ -25,10 +25,10 @@ def test_a_paged_table_reads_as_one_line_per_row_to_the_last() -> None:
 
 def test_google_accounts_are_named_by_client(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-site", owner="General Informatics LLC")
+        make_project(session, "gi-site", owner="Granite Inkworks LLC")
         assert instances.google_title(
-            session, "general-informatics-llc", "a@x.example", shared=False
-        ) == ("Google · General Informatics LLC · a@x.example")
+            session, "granite-inkworks-llc", "a@x.example", shared=False
+        ) == ("Google · Granite Inkworks LLC · a@x.example")
         assert instances.google_title(session, "you", "a@x.example", shared=True) == (
             "Google · a@x.example"
         )
@@ -36,11 +36,11 @@ def test_google_accounts_are_named_by_client(database_url: str) -> None:
 
 def test_a_duplicate_name_gets_a_better_one(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-site", owner="General Informatics LLC")
+        make_project(session, "gi-site", owner="Granite Inkworks LLC")
         make_project(session, "acme-web", owner="Acme")
         same = "Google · a.y@example.com"
         first = make_instance(
-            session, "gi-google", type=InstanceType.GOOGLE, owner="General Informatics LLC",
+            session, "gi-google", type=InstanceType.GOOGLE, owner="Granite Inkworks LLC",
             title=same, config={"email": "a.y@example.com"},
         )  # fmt: skip
         second = make_instance(
@@ -53,7 +53,7 @@ def test_a_duplicate_name_gets_a_better_one(database_url: str) -> None:
         second.title = same  # as two made before that would read
         session.flush()
         assert instances.suggested_title(first) == (
-            "Google · General Informatics LLC · a.y@example.com"
+            "Google · Granite Inkworks LLC · a.y@example.com"
         )
         assert instances.suggested_title(second) == "Google · Acme · a.y@example.com"
         assert instances.suggested_title(alone) is None

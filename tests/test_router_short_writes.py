@@ -38,7 +38,7 @@ class SlowModel(FakeModel):
 @pytest.fixture(autouse=True)
 def project(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-site", owner="General Informatics LLC")
+        make_project(session, "gi-site", owner="Granite Inkworks LLC")
 
 
 def ask(body: str) -> str:

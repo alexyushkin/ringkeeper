@@ -5,6 +5,9 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **A made-up client in every example.** Forms, Help and the docs now use Granite Inkworks LLC and
+  graniteink.example.
+
 ## 0.1.0-beta.66 (2026-12-25)
 
 - **Fixed: the window could stay on "Starting Ringkeeper…" and never open** on a busy computer or
@@ -1015,7 +1018,7 @@ publishes it as the release notes and the app shows it with the update.
   app shows, in the chat it came from. A question is no longer told "Working out which project
   it's for…"; it gets "Looking into it…".
 - **Fixed:** answers about your setup, and a few messages when connecting, named a client by
-  its ID (general-informatics-llc) instead of its name (General Informatics LLC).
+  its ID (granite-inkworks-llc) instead of its name (Granite Inkworks LLC).
 - **Slack setup:** an ID starting with D or C is a conversation's, not yours. Ringkeeper now
   says so, and where to find your member ID.
 
@@ -1372,7 +1375,7 @@ publishes it as the release notes and the app shows it with the update.
   folded away.
 - **Is this live client data?** Asked every time you add a client's connection,
   with no default, and it says what each answer lets run.
-- **Readable names.** Connections read like "n8n · n8n.geninfos.com" or "Google ·
+- **Readable names.** Connections read like "n8n · n8n.graniteink.example" or "Google ·
   name@gmail.com", on every page and approval. Existing ones are renamed, and you
   can change a name under Details › Change. Task transcripts read like "Database:
   execute".
@@ -1408,8 +1411,8 @@ publishes it as the release notes and the app shows it with the update.
   it again each time you go back to Home.
 - **Every Settings tab in view.** About was cut off at the end of the tab row;
   the tabs now fit, and wrap onto a second row in a narrow window.
-- **New examples.** Forms and Help use General Informatics LLC and
-  geninfos.com as their examples.
+- **New examples.** Forms and Help use Granite Inkworks LLC and
+  graniteink.example as their examples.
 - **Undo you can count on.** An approval says "you can revert this" only after
   checking: the table has a primary key, the Airtable records and the n8n
   workflow can be read. Otherwise it says why it can't be undone, before you
@@ -1487,7 +1490,7 @@ publishes it as the release notes and the app shows it with the update.
 - **Agents.** Each project can have named agents: instructions they always
   follow, the connections they may use (some of the project's; shared tools
   only when ticked: the gateway refuses the rest), and their own model, effort
-  and autonomy. Ask one in a conversation: "ask the General Informatics follow-up agent
+  and autonomy. Ask one in a conversation: "ask the Granite Inkworks follow-up agent
   to...".
 - **Routines.** A routine runs an agent on a schedule (every day, weekdays,
   chosen days, monthly or every few hours, in your time zone), when something
@@ -1513,7 +1516,7 @@ publishes it as the release notes and the app shows it with the update.
   approvals, routine results, failures or finished tasks, quiet hours, and
   which clients and projects.
 - **Clients of their own.** A client is kept with its name as you typed it
-  ("General Informatics LLC"); the short form is only for links. Typing a new
+  ("Granite Inkworks LLC"); the short form is only for links. Typing a new
   client anywhere creates it, and a client with only connections, or nothing
   yet, shows in the switcher, Clients & projects ("No projects yet", with Add
   project and its connections count) and every client picker. Clients from

@@ -37,7 +37,7 @@ from tests.helpers import make_project
 
 SERVER = Path(__file__).parent / "fixtures" / "fake_calcom_mcp.py"
 NAME = "gi-calcom"
-CLIENT = "general-informatics"
+CLIENT = "granite-inkworks"
 TEAM = "11"
 CAL = "https://mcp.cal.com"
 
@@ -278,7 +278,7 @@ def test_a_team_link_refuses_what_reaches_the_whole_account(ran: Path) -> None:
 
 def test_a_team_link_still_reads_the_help_and_who_you_are(ran: Path) -> None:
     assert "Event types" in call("search_docs", project="gi-support", query="event types")["text"]
-    assert "general-informatics" in call("get_me", project="gi-support")["text"]
+    assert "granite-inkworks" in call("get_me", project="gi-support")["text"]
 
 
 def test_a_team_links_delete_runs_on_that_team_once_the_name_is_typed(ran: Path) -> None:

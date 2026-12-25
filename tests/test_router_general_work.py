@@ -24,8 +24,8 @@ setup_code, admin, owner = test_web_api.setup_code, test_web_api.admin, test_web
 @pytest.fixture(autouse=True)
 def projects(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-site", owner="General Informatics LLC", title="Website")
-        make_project(session, "gi-blog", owner="General Informatics LLC", title="Blog")
+        make_project(session, "gi-site", owner="Granite Inkworks LLC", title="Website")
+        make_project(session, "gi-blog", owner="Granite Inkworks LLC", title="Blog")
         make_project(
             session, "my-project", owner="Alexey", title="My Project", autonomy=Autonomy.RELAXED
         )
@@ -57,7 +57,7 @@ def last_reply(thread: str) -> str:
 
 
 def test_a_project_chosen_at_the_top_decides() -> None:
-    ask("Fix the contact form", target_client="general-informatics-llc", target_project="gi-blog")
+    ask("Fix the contact form", target_client="granite-inkworks-llc", target_project="gi-blog")
     unsure = routed("gi-site", 0.4, alternatives=[{"project": "gi-blog", "confidence": 0.3}])
     route(output(unsure))
     assert started() == ["gi-blog"]
@@ -98,8 +98,8 @@ def test_a_project_without_the_web_says_so_plainly() -> None:
 def test_only_one_client_is_your_own() -> None:
     with session_scope() as session:
         clients.set_own(session, "alexey", True)
-        clients.set_own(session, "general-informatics-llc", True)
-        assert clients.own_client(session) == "general-informatics-llc"
+        clients.set_own(session, "granite-inkworks-llc", True)
+        assert clients.own_client(session) == "granite-inkworks-llc"
 
 
 def test_the_app_sends_the_chosen_project(owner: TestClient) -> None:
@@ -137,13 +137,13 @@ def test_an_at_mention_wins_over_the_project_chosen_at_the_top() -> None:
 
 
 def test_a_request_for_another_client_is_asked_about_once() -> None:
-    ask("Fix General Informatics' contact form", target_project="my-project")
+    ask("Fix Granite Inkworks' contact form", target_project="my-project")
     route(output(routed("gi-site", 0.95)))  # the model is sure: another client's project
     assert started() == []
     [question] = decisions()
     payload = question.payload or {}
     assert payload["reason"] == (
-        "This looks like it's for General Informatics LLC, but My Project is selected."
+        "This looks like it's for Granite Inkworks LLC, but My Project is selected."
     )
     assert [c["project"] for c in payload["candidates"]] == ["gi-site", "my-project"]
 
@@ -193,7 +193,7 @@ def test_a_follow_up_naming_another_project_goes_there() -> None:
 def test_a_follow_up_naming_another_client_goes_where_the_model_says() -> None:
     thread = ask("List the tables in My Project's database")
     route(output(routed("my-project", 0.95)))
-    follow(thread, "Now the same for General Informatics' website")
+    follow(thread, "Now the same for Granite Inkworks' website")
     route(output(routed("gi-site", 0.95)))
     assert started() == ["my-project", "gi-site"]
 

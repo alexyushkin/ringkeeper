@@ -27,7 +27,7 @@ def search_docs(query: str) -> dict[str, Any]:
 @server.tool
 def get_me() -> dict[str, Any]:
     """Your profile."""
-    return {"data": {"id": 7, "username": "general-informatics", "timeZone": "America/New_York"}}
+    return {"data": {"id": 7, "username": "granite-inkworks", "timeZone": "America/New_York"}}
 
 
 @server.tool

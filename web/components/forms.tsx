@@ -113,16 +113,16 @@ export function ProjectForm({ existing, client: forClient, onSaved }: { existing
   return (
     <form onSubmit={save} className="space-y-4">
       <div className="grid gap-4 md:grid-cols-2">
-      <Field label="Client" value={client} onChange={setClient} placeholder="General Informatics LLC" hint="Who this work is for. Projects of different clients never share a task." required />
+      <Field label="Client" value={client} onChange={setClient} placeholder="Granite Inkworks LLC" hint="Who this work is for. Projects of different clients never share a task." required />
       <Field
         label="Project name"
         value={title}
         onChange={setTitle}
-        placeholder="geninfos.com website"
+        placeholder="graniteink.example website"
         hint={name ? "As it shows everywhere in Ringkeeper." : "Use at least one letter or number."}
         required
       />
-      <Field label="Other names people use" value={aliases} onChange={setAliases} placeholder="geninfos site, the company site" hint="Separate with commas." />
+      <Field label="Other names people use" value={aliases} onChange={setAliases} placeholder="graniteink site, the company site" hint="Separate with commas." />
       </div>
       <TextArea label="What is it?" value={description} onChange={setDescription} rows={2} hint="One or two sentences. This helps Ringkeeper send requests to the right project." />
       <div className="grid gap-4 md:grid-cols-2">
@@ -139,7 +139,7 @@ export function ProjectForm({ existing, client: forClient, onSaved }: { existing
           </p>
         </div>
       ) : (
-        <Field label="Folder" value={folder} onChange={setFolder} placeholder="geninfos-web" hint="Where the project's files are, inside Ringkeeper's workspaces folder." />
+        <Field label="Folder" value={folder} onChange={setFolder} placeholder="graniteink-web" hint="Where the project's files are, inside Ringkeeper's workspaces folder." />
       )}
       <Select
         label="How independently it works"
@@ -151,7 +151,7 @@ export function ProjectForm({ existing, client: forClient, onSaved }: { existing
       </div>
       <Details>
         <div className="space-y-4">
-          <Field label="Repository (optional)" value={repo} onChange={setRepo} placeholder="https://github.com/geninfos/website" />
+          <Field label="Repository (optional)" value={repo} onChange={setRepo} placeholder="https://github.com/graniteink/website" />
           <TextArea label="Checks to run after each change" value={checks} onChange={setChecks} hint="For code projects: a command that checks the work, one per line, like python -m pytest -q" />
           <TextArea label="Model overrides" value={models} onChange={setModels} hint="One per line: architect=…, worker=…, low=…, medium=…, high=…" />
         </div>

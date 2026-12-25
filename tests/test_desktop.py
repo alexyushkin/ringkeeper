@@ -997,7 +997,7 @@ def claude_app(tmp_path: Path, code: Path) -> Path:
     newsletter = cache / "p1"
     (newsletter / "docs").mkdir(parents=True)
     (newsletter / "metadata.json").write_text(json.dumps({
-        "uuid": "p1", "name": "Newsletter", "description": "Monthly email for General Informatics",
+        "uuid": "p1", "name": "Newsletter", "description": "Monthly email for Granite Inkworks",
         "prompt_template": "Write in a warm, plain voice.",
     }), encoding="utf-8")  # fmt: skip
     (newsletter / "docs" / "style.md").write_text("Short sentences.", encoding="utf-8")
@@ -1040,20 +1040,20 @@ def test_cowork_and_code_tab_folders_and_claude_projects_are_offered(
         {"id": "p2", "name": "Ideas", "description": "", "instructions": False, "files": 0},
         {
             "id": "p1", "name": "Newsletter",
-            "description": "Monthly email for General Informatics",
+            "description": "Monthly email for Granite Inkworks",
             "instructions": True, "files": 1,
         },
     ]  # fmt: skip
     made = win.post(
         "/bff/desktop/claude-projects/p1",
-        json={"name": "gi-newsletter", "owner": "General Informatics"},
+        json={"name": "gi-newsletter", "owner": "Granite Inkworks"},
     )
     assert made.status_code == 201, made.text
     body = made.json()
     assert (body["name"], body["instructions"], body["files"]) == ("gi-newsletter", True, 1)
     folder = Path(body["folder"])
     assert (folder / "CLAUDE.md").read_text(encoding="utf-8") == (
-        "# Newsletter\n\nMonthly email for General Informatics\n\nWrite in a warm, plain voice.\n"
+        "# Newsletter\n\nMonthly email for Granite Inkworks\n\nWrite in a warm, plain voice.\n"
     )
     assert (folder / "Claude project files" / "style.md").read_text() == "Short sentences."
     if (folder / ".git").exists():  # committed, so a task's branch has them
@@ -1067,12 +1067,12 @@ def test_cowork_and_code_tab_folders_and_claude_projects_are_offered(
         assert {"CLAUDE.md", "Claude project files/style.md"} <= set(listed)
     project = win.get("/bff/projects/gi-newsletter").json()
     assert (project["owner"], project["description"]) == (
-        "general-informatics",
-        "Monthly email for General Informatics",
+        "granite-inkworks",
+        "Monthly email for Granite Inkworks",
     )
     gi = {
-        "slug": "general-informatics",
-        "name": "General Informatics",
+        "slug": "granite-inkworks",
+        "name": "Granite Inkworks",
         "projects": 1,
         "connections": 0,
     }

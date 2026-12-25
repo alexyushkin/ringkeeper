@@ -100,7 +100,7 @@ class FakeGoogle:
         if path == "/webmasters/v3/sites":
             self.read.append((email, path))
             return httpx2.Response(200, json={"siteEntry": [
-                {"siteUrl": "https://geninfos.com/", "permissionLevel": "siteOwner"},
+                {"siteUrl": "https://graniteink.example/", "permissionLevel": "siteOwner"},
             ]})  # fmt: skip
         if path.endswith("/searchAnalytics/query"):
             self.read.append((email, path))
@@ -108,7 +108,7 @@ class FakeGoogle:
         if path == "/v1beta/accountSummaries":
             self.read.append((email, path))
             return httpx2.Response(200, json={"accountSummaries": [{
-                "displayName": "General Informatics",
+                "displayName": "Granite Inkworks",
                 "propertySummaries": [{"property": "properties/42", "displayName": "Site"}],
             }]})  # fmt: skip
         if path.endswith(":runReport"):
@@ -261,9 +261,9 @@ def test_search_console_and_analytics_sign_in_and_read(
 
     named = {"instance": "acme-info"}
     sites = call("acme-web", "list_search_sites", **named)
-    assert sites["sites"] == [{"site": "https://geninfos.com/", "access": "siteOwner"}]
+    assert sites["sites"] == [{"site": "https://graniteink.example/", "access": "siteOwner"}]
     rows = call(
-        "acme-web", "search_performance", site="https://geninfos.com/", start="2026-10-01",
+        "acme-web", "search_performance", site="https://graniteink.example/", start="2026-10-01",
         end="2026-10-31", **named,
     )  # fmt: skip
     assert rows["rows"][0]["clicks"] == 12

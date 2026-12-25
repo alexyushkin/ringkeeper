@@ -28,12 +28,16 @@ def test_a_project_nobody_named_reads_like_its_slug(session: Session) -> None:
 
 
 def test_the_api_takes_and_returns_the_title(owner: TestClient) -> None:  # noqa: F811
-    made = {"name": "geninfos-web", "title": "geninfos.com website", "owner": "General Informatics"}
+    made = {
+        "name": "graniteink-web",
+        "title": "graniteink.example website",
+        "owner": "Granite Inkworks",
+    }
     assert owner.post("/projects", json=made).status_code == 201
-    assert owner.get("/projects/geninfos-web").json()["title"] == "geninfos.com website"
-    assert owner.patch("/projects/geninfos-web", json={"title": "The site"}).status_code == 200
-    shown = owner.get("/projects/geninfos-web").json()
-    assert (shown["name"], shown["title"]) == ("geninfos-web", "The site")
+    assert owner.get("/projects/graniteink-web").json()["title"] == "graniteink.example website"
+    assert owner.patch("/projects/graniteink-web", json={"title": "The site"}).status_code == 200
+    shown = owner.get("/projects/graniteink-web").json()
+    assert (shown["name"], shown["title"]) == ("graniteink-web", "The site")
 
 
 def test_changing_something_else_keeps_the_title(session: Session) -> None:

@@ -49,7 +49,7 @@ function freeName(text: string, taken: Set<string>): string {
 }
 
 /** Whose work it likely is: a client whose name is in its path or name, else the
- * folder it sits in (…\Clients\General Informatics\site), unless that's a generic one. */
+ * folder it sits in (…\Clients\Granite Inkworks\site), unless that's a generic one. */
 function likelyClient(offer: { title: string; folder?: Folder }, clients: Client[]): string {
   const text = slugify(`${offer.folder?.folder ?? ""} ${offer.title}`);
   const known = clients.find((c) => c.slug.length > 2 && `-${text}-`.includes(`-${c.slug}-`));
@@ -184,7 +184,7 @@ export function ClaudeCodeFolders({ onAdded, className = "" }: { onAdded: (names
           {offer.folder?.holds ? <span className="block text-xs text-muted">Holds {offer.folder.holds} other project folder{offer.folder.holds === 1 ? "" : "s"}.</span> : null}
         </span>
       ),
-      detail: on ? <Field label="Client" value={clients[offer.key] ?? ""} onChange={(v) => setClient(offer.key, v)} placeholder="General Informatics LLC" required /> : undefined,
+      detail: on ? <Field label="Client" value={clients[offer.key] ?? ""} onChange={(v) => setClient(offer.key, v)} placeholder="Granite Inkworks LLC" required /> : undefined,
     };
   };
 

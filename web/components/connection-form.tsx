@@ -30,7 +30,7 @@ export function toolLabel(name: string): string {
   return `${server.charAt(0).toUpperCase()}${server.slice(1)}: ${(mcp[2] ?? "").replace(/_/g, " ")}`;
 }
 
-/** "n8n · n8n.geninfos.com": the service, then the account or host (else the client's name). */
+/** "n8n · n8n.graniteink.example": the service, then the account or host (else the client's name). */
 export function defaultTitle(service: string, detail: string, owner?: string): string {
   const what = detail.trim() || (owner ? clientName(owner) : "");
   return what ? `${service} · ${what}` : service;
@@ -94,7 +94,7 @@ export function EnvChoice({ value, onChange, tool = false }: { value: string; on
 }
 
 interface ServiceInfo {
-  short: string; // in a connection's title: "n8n · n8n.geninfos.com"
+  short: string; // in a connection's title: "n8n · n8n.graniteink.example"
   label: string;
   example: string; // a name, for the Name field's placeholder
   get: [string, string][]; // where to get the credential: [link text, URL]
@@ -120,7 +120,7 @@ interface SecretField {
   file?: string; // a file to choose instead of typing, kept as base64; what it accepts
 }
 
-const TEST_ADDRESS: SecretField = { key: "test_address", label: "Your own address for test sends", placeholder: "you@geninfos.com", optional: true, hint: "A test to this address runs without asking. Nothing else does." };
+const TEST_ADDRESS: SecretField = { key: "test_address", label: "Your own address for test sends", placeholder: "you@graniteink.example", optional: true, hint: "A test to this address runs without asking. Nothing else does." };
 const EMAIL_NOTE = "Every email waits for your approval. To more than 10 people at once, you also type the connection's name, in the app. A test to your own address runs by itself.";
 const AUTHS: [string, string][] = [
   ["bearer", "Bearer token"],
@@ -155,7 +155,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
   supabase: {
     short: "Database",
     label: "Database (Supabase, Neon or any Postgres)",
-    example: "General Informatics database",
+    example: "Granite Inkworks database",
     get: [
       ["Supabase", "https://supabase.com/dashboard/projects"],
       ["Neon", "https://console.neon.tech/app/projects"],
@@ -166,16 +166,16 @@ export const SERVICES: Record<string, ServiceInfo> = {
   n8n: {
     short: "n8n",
     label: "n8n (automations)",
-    example: "General Informatics automations",
+    example: "Granite Inkworks automations",
     get: [["n8n's API settings", "https://docs.n8n.io/api/authentication/"]],
     steps: "In n8n, open Settings › n8n API and create an API key. (n8n Cloud's free trial has no API.)",
-    address: { label: "n8n address", placeholder: "https://n8n.geninfos.com" },
+    address: { label: "n8n address", placeholder: "https://n8n.graniteink.example" },
     secret: [{ key: "", label: "API key", hidden: true }],
   },
   airtable: {
     short: "Airtable",
     label: "Airtable",
-    example: "General Informatics CRM",
+    example: "Granite Inkworks CRM",
     get: [["Airtable tokens", "https://airtable.com/create/tokens"]],
     steps: "Create a personal access token with the data.records and schema.bases scopes you want (read only, or read and write), and add only this client's bases. It starts with pat.",
     secret: [{ key: "", label: "Personal access token", placeholder: "pat…", hidden: true }],
@@ -183,7 +183,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
   vercel: {
     short: "Vercel",
     label: "Vercel (deployments)",
-    example: "geninfos.com hosting",
+    example: "graniteink.example hosting",
     get: [["Vercel tokens", "https://vercel.com/account/tokens"]],
     steps: "Create a token scoped to this client's team (or one project), with an expiry date.",
     secret: [{ key: "", label: "Access token", hidden: true }],
@@ -192,7 +192,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
   twilio: {
     short: "Twilio",
     label: "Twilio (texts and calls)",
-    example: "General Informatics texting",
+    example: "Granite Inkworks texting",
     get: [["Twilio console", "https://console.twilio.com/"]],
     steps: "Copy the Account SID from the console's home page. Then Account › API keys & tokens › Create API key (Standard), and copy its SID and secret.",
     secret: [
@@ -205,21 +205,21 @@ export const SERVICES: Record<string, ServiceInfo> = {
   github: {
     short: "GitHub",
     label: "GitHub",
-    example: "General Informatics code",
+    example: "Granite Inkworks code",
     get: [
       ["a fine-grained token", "https://github.com/settings/personal-access-tokens/new"],
       ["a classic token", "https://github.com/settings/tokens/new"],
     ],
     steps:
       "Fine-grained (best): Resource owner = the client's organization (or you), Repository access = Only select repositories (this client's), then Repository permissions: Contents, Issues, Pull requests and Metadata (read and write to let Ringkeeper push and open issues and PRs; read-only to only read). Leave everything else, settings above all, at No access. Set an expiry. A classic token (scope: repo) only if the organization doesn't allow fine-grained ones.",
-    address: { label: "GitHub Enterprise Server address", placeholder: "empty for github.com, or https://github.geninfos.com", optional: true },
+    address: { label: "GitHub Enterprise Server address", placeholder: "empty for github.com, or https://github.graniteink.example", optional: true },
     secret: [{ key: "", label: "Token", placeholder: "github_pat_… or ghp_…", hidden: true }],
     note: "Reading runs. Issues, comments, pull requests, merges and pushes wait for your approval; a merge needs the name typed. Pin a repository per project to keep each project on its own repo.",
   },
   gmail: {
     short: "Gmail",
     label: "Gmail",
-    example: "General Informatics inbox",
+    example: "Granite Inkworks inbox",
     get: [["Google app passwords", "https://myaccount.google.com/apppasswords"]],
     steps: "Create an app password (Google needs 2-Step Verification on). A work admin may have turned them off, and accounts with Advanced Protection or security-key-only sign-in can't use them.",
     secret: [
@@ -231,13 +231,13 @@ export const SERVICES: Record<string, ServiceInfo> = {
   mailbox: {
     short: "Mailbox",
     label: "Mailbox",
-    example: "General Informatics inbox",
+    example: "Granite Inkworks inbox",
     get: [],
     steps: "Choose your provider. Most want an app password here, not your normal password.",
     defaults: { preset: "gmail", smtp_security: "ssl", imap_security: "ssl" },
     secret: [
       { key: "preset", label: "Provider", options: [["gmail", "Gmail"], ["outlook", "Outlook or Microsoft 365"], ["zoho", "Zoho Mail"], ["yahoo", "Yahoo Mail"], ["privateemail", "Private Email (Namecheap)"], ["custom", "Another provider"]] },
-      { key: "address", label: "Email address", placeholder: "you@geninfos.com" },
+      { key: "address", label: "Email address", placeholder: "you@graniteink.example" },
       { key: "password", label: "Password or app password", hidden: true },
       { key: "name", label: "Your name, shown in From", placeholder: "Alex Smith", optional: true, hint: "On drafts and sent mail. Leave it empty to show just the address." },
       { key: "imap_host", label: "IMAP server", placeholder: "imap.example.com", when: isCustom },
@@ -255,7 +255,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
   smtp: {
     short: "Email",
     label: "Email sending (SMTP)",
-    example: "General Informatics email",
+    example: "Granite Inkworks email",
     get: [],
     steps: "From your email provider: the SMTP server, and a username and password or SMTP key. The connection is always encrypted.",
     defaults: { security: "starttls" },
@@ -263,7 +263,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
       { key: "host", label: "SMTP server", placeholder: "smtp.example.com" },
       { key: "security", label: "Encryption", options: [["starttls", "STARTTLS (usually port 587)"], ["ssl", "SSL (usually port 465)"]] },
       { key: "port", label: "Port", placeholder: "587", optional: true },
-      { key: "from_address", label: "From address", placeholder: "hello@geninfos.com" },
+      { key: "from_address", label: "From address", placeholder: "hello@graniteink.example" },
       { key: "username", label: "Username", placeholder: "Empty: the From address", optional: true },
       { key: "password", label: "Password or SMTP key", hidden: true },
       TEST_ADDRESS,
@@ -273,12 +273,12 @@ export const SERVICES: Record<string, ServiceInfo> = {
   resend: {
     short: "Resend",
     label: "Resend (email sending)",
-    example: "General Informatics email",
+    example: "Granite Inkworks email",
     get: [["Resend API keys", "https://resend.com/api-keys"]],
     steps: "Create an API key. Sending access is enough to send; full access also lets the AI read domains and delivery. The From address must be on a domain you verified in Resend.",
     secret: [
       { key: "api_key", label: "API key", placeholder: "re_…", hidden: true },
-      { key: "from_address", label: "From address", placeholder: "hello@geninfos.com" },
+      { key: "from_address", label: "From address", placeholder: "hello@graniteink.example" },
       TEST_ADDRESS,
     ],
     note: EMAIL_NOTE,
@@ -286,7 +286,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
   http: {
     short: "API",
     label: "Any API",
-    example: "General Informatics API",
+    example: "Granite Inkworks API",
     get: [],
     steps: "Its address, and how it signs in. Its own documentation says both.",
     address: { label: "API address", placeholder: "https://api.example.com/v1" },
@@ -298,7 +298,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
     type: "http",
     short: "DataForSEO",
     label: "DataForSEO",
-    example: "General Informatics SEO data",
+    example: "Granite Inkworks SEO data",
     get: [["DataForSEO API access", "https://app.dataforseo.com/api-access"]],
     steps: "Copy the API login and password from API Access. They aren't the ones you sign in with.",
     address: { label: "API address", placeholder: "https://api.dataforseo.com/v3", value: "https://api.dataforseo.com/v3" },
@@ -313,7 +313,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
     type: "http",
     short: "Forms On Fire",
     label: "Forms On Fire",
-    example: "General Informatics forms",
+    example: "Granite Inkworks forms",
     get: [],
     steps: "Unverified: this address and sign-in haven't been confirmed against Forms On Fire's own documentation. Check both in your Forms On Fire account: other regions and Appenate use their own address.",
     address: { label: "API address", placeholder: "https://secure.formsonfire.com/api/v2", value: "https://secure.formsonfire.com/api/v2" },
@@ -339,7 +339,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
   s3: {
     short: "Files",
     label: "File storage",
-    example: "General Informatics files",
+    example: "Granite Inkworks files",
     get: [
       ["AWS access keys", "https://console.aws.amazon.com/iam/home#/security_credentials"],
       ["Cloudflare R2 tokens", "https://dash.cloudflare.com/?to=/:account/r2/api-tokens"],
@@ -376,7 +376,7 @@ function detailFor(type: string, address: string, parts: Record<string, string>)
  * Add a connection to a built-in service (`type`; without it, a Service choice);
  * with `project`, link it to that project too (as its default for that service when
  * it isn't production and there's none yet). The secret goes in once and is never
- * shown again. Its name is readable ("n8n · n8n.geninfos.com") and can be changed.
+ * shown again. Its name is readable ("n8n · n8n.graniteink.example") and can be changed.
  */
 export function ConnectionForm({
   client,
@@ -471,7 +471,7 @@ export function ConnectionForm({
         ) : null}
         <p className="text-muted">{service.steps}</p>
       </div>
-      {client || shared ? null : <Field label="Client" value={owner} onChange={setOwner} placeholder="General Informatics LLC" required />}
+      {client || shared ? null : <Field label="Client" value={owner} onChange={setOwner} placeholder="Granite Inkworks LLC" required />}
       {service.address ? (
         <Field
           label={service.address.optional ? `${service.address.label} (optional)` : service.address.label}

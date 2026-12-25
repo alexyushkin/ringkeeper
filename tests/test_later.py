@@ -40,7 +40,7 @@ SITE = "gi-site"
 def project(database_url: str) -> None:
     del database_url
     with session_scope() as session:
-        make_project(session, SITE, owner="general-informatics", description="The website")
+        make_project(session, SITE, owner="granite-inkworks", description="The website")
 
 
 def later(minutes: float) -> datetime:

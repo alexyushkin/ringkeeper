@@ -37,10 +37,8 @@ def projects(database_url: str) -> None:
     with session_scope() as session:
         make_project(session, "demo-shop", owner="Demo Co", title="Demo shop")
         make_project(session, "demo-site", owner="Demo Co", title="Demo site")
-        make_project(
-            session, "gi-web", owner="General Informatics", title="General Informatics website"
-        )
-        make_project(session, "gi-crm", owner="General Informatics", title="CRM")
+        make_project(session, "gi-web", owner="Granite Inkworks", title="Granite Inkworks website")
+        make_project(session, "gi-crm", owner="Granite Inkworks", title="CRM")
         session.scalars(select(Project).where(Project.name == "demo-shop")).one().aliases = [
             "demo", "shop",
         ]  # fmt: skip
@@ -87,8 +85,8 @@ def last_reply(thread: str) -> str:
         ("the Demo site one", "demo-site"),
         ("demo-site", "demo-site"),
         ("shop", "demo-shop"),
-        ("General Informatics website", "gi-web"),  # not the CRM, whose alias "gi" is part of it
-        ("the general informatics website please", "gi-web"),
+        ("Granite Inkworks website", "gi-web"),  # not the CRM, whose alias "gi" is part of it
+        ("the granite inkworks website please", "gi-web"),
     ],
 )
 def test_the_most_specific_name_wins(said: str, project: str) -> None:

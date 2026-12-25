@@ -38,11 +38,11 @@ def folder(tmp_path: Path, database_url: str) -> Path:
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "initial")
     with session_scope() as session:
-        make_project(session, "gi-site", owner="General Informatics LLC", workspace_path=str(root))
+        make_project(session, "gi-site", owner="Granite Inkworks LLC", workspace_path=str(root))
         make_project(
             session,
             "gi-blog",
-            owner="General Informatics LLC",
+            owner="Granite Inkworks LLC",
             workspace_path=str(tmp_path / "blog"),
         )
     return root

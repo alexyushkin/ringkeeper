@@ -325,10 +325,10 @@ def test_pins_and_recents_are_kept(owner: TestClient) -> None:  # noqa: F811
 
 ENV = """\
 # keys
-DATABASE_URL="postgresql://app:s3cretpw@db.geninfos.example:5432/app"
+DATABASE_URL="postgresql://app:s3cretpw@db.graniteink.example:5432/app"
 VERCEL_TOKEN=vercel-token-1234567890
 N8N_API_KEY=n8n-key-1234567890
-N8N_BASE_URL=https://n8n.geninfos.example
+N8N_BASE_URL=https://n8n.graniteink.example
 TWILIO_ACCOUNT_SID=AC123
 TWILIO_AUTH_TOKEN=only-the-auth-token
 SUPABASE_URL=https://abc.supabase.co
@@ -341,9 +341,9 @@ def test_only_known_keys_are_found_and_all_are_masked(project: Path) -> None:
     (project / ".env").write_text(ENV, encoding="utf-8")
     found = {f.label: f for f, _, _ in env_scan.scan(project)}
     assert set(found) == {"Database", "Vercel", "n8n", "Twilio"}  # not a placeholder token
-    assert found["Database"].masked == "postgresql://…@db.geninfos.example"
-    assert found["Database"].title == "Database · db.geninfos.example"
-    assert found["n8n"].title == "n8n · n8n.geninfos.example"
+    assert found["Database"].masked == "postgresql://…@db.graniteink.example"
+    assert found["Database"].title == "Database · db.graniteink.example"
+    assert found["n8n"].title == "n8n · n8n.graniteink.example"
     assert "1234567890" not in found["Vercel"].masked
     assert not found["Twilio"].usable
     assert "auth token" in found["Twilio"].why
@@ -371,7 +371,7 @@ def test_a_found_key_is_connected_only_when_confirmed(
     project: Path,
 ) -> None:
     (project / ".env").write_text(
-        "N8N_API_KEY=n8n-key-1234567890\nN8N_BASE_URL=https://n8n.geninfos.example\n",
+        "N8N_API_KEY=n8n-key-1234567890\nN8N_BASE_URL=https://n8n.graniteink.example\n",
         encoding="utf-8",
     )
     with session_scope() as session:
@@ -388,7 +388,7 @@ def test_a_found_key_is_connected_only_when_confirmed(
     assert done.status_code == 201, done.text
     connections = {c["name"]: c for c in owner.get("/connections").json()}
     assert connections["acme-n8n"]["projects"] == ["acme-web"]
-    assert connections["acme-n8n"]["base_url"] == "https://n8n.geninfos.example"
+    assert connections["acme-n8n"]["base_url"] == "https://n8n.graniteink.example"
     assert owner.get("/projects/acme-web/scan").json()["found"][0]["added"] is True
 
 
