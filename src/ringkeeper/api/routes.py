@@ -39,6 +39,7 @@ from ringkeeper.services import (
     instances,
     mentions,
     needs,
+    post_card,
     projects,
     tasks,
     threads,
@@ -230,6 +231,7 @@ def _decision_out(decision: Decision, owners: dict[str, str] | None = None) -> D
             "approval": inbox.is_approval(decision),
             "undo": undo.note_for(decision) if decision.kind is DecisionKind.APPROVE else None,
             "editable": _editable(decision),
+            "post": post_card.shown(decision),
         }
     )
 

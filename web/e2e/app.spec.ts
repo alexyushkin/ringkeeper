@@ -165,6 +165,29 @@ test("the whole app on a fresh stack", async ({ page }) => {
     await waitFor(() => decisionStatus(email), "denied");
   });
 
+  await test.step("a social post's card shows its words", async () => {
+    const ident = python(`
+from ringkeeper.calls import Caller, ToolCall
+from ringkeeper.db import session_scope
+from ringkeeper.models import InstanceType
+from ringkeeper.services import decisions
+call = ToolCall(caller=Caller("acme-web", "e2e-session", "e2e-token"), service=InstanceType.VENDOR,
+                tool="call_operation", instance="acme-social",
+                args={"operation": "bluesky.create_post", "body": {"text": "Open late on Friday",
+                      "images": [{"url": "https://acme.example/door.jpg", "alt": "Our front door"}]}})
+with session_scope() as session:
+    print(decisions.hold(session, call, "acme-social").id)
+`);
+    await page.goto("/approvals");
+    const card = page.locator(`[id="${ident}"]`).locator("..");
+    const post = card.locator("[data-post]");
+    await expect(post.getByText("Open late on Friday")).toBeVisible();
+    await expect(post.getByText("https://acme.example/door.jpg")).toBeVisible();
+    await expect(post.getByText("Our front door")).toBeVisible();
+    await card.getByRole("button", { name: "Deny", exact: true }).click();
+    await waitFor(() => decisionStatus(ident), "denied");
+  });
+
   await test.step("opening a transcript", async () => {
     const taskId = python(`
 from ringkeeper.config import get_settings

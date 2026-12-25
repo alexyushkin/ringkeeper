@@ -4,7 +4,7 @@ import { EditText, LearnFromEdit, type Editable } from "@/components/approval-ed
 import { useConnectionTitles } from "@/components/connection-form";
 import Link from "@/components/link";
 import { Markdown } from "@/components/markdown";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { Alert, Badge, Button, Card, Code, Details, Field, Select, TextArea, Toggle, clock, timeAgo } from "@/components/ui";
 import { api, useApi } from "@/lib/client/api";
@@ -34,12 +34,20 @@ export interface Decision {
   payload: Record<string, unknown> | null;
   undo?: { possible: boolean; why: string | null; days: number } | null;
   editable?: Editable[];
+  post?: Post | null;
   task_id: string | null;
   thread_id: string | null;
   created_at: string;
   expires_at: string;
   snoozed_until?: string | null;
   answer?: Record<string, unknown> | null;
+}
+
+/** A held social post: its words and the lines under them (services/post_card.py). */
+interface Post {
+  text: string | null; // null: the words aren't here, and `note` says why
+  rows: { label: string; value: string; at?: string }[];
+  note: string | null;
 }
 
 interface Estimate {
@@ -113,8 +121,6 @@ function PlanCost({ estimate }: { estimate: Estimate }) {
 /** An email or draft, as it will go: To, Subject and the body (a long body cut after 12
  * lines, with a button for the rest). */
 function EmailShown({ email }: { email: Email }) {
-  const [whole, setWhole] = useState(false);
-  const cut = collapsed(email.body);
   return (
     <dl data-email className="grid gap-1 rounded-md border border-line p-3 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-4">
       <dt className="text-muted">To</dt>
@@ -128,14 +134,46 @@ function EmailShown({ email }: { email: Email }) {
       <dt className="text-muted">Subject</dt>
       <dd className="font-medium">{email.subject || "(no subject)"}</dd>
       <dd className="mt-2 sm:col-span-2">
-        <p className="whitespace-pre-wrap break-words rounded-md bg-sunken p-2">{cut && !whole ? cut.shown : email.body || "(empty)"}</p>
-        {cut ? (
-          <button type="button" className="mt-1 text-sm text-accent" onClick={() => setWhole(!whole)}>
-            {whole ? "Show less" : `Show all ${cut.total} lines`}
-          </button>
-        ) : null}
+        <LongText text={email.body} empty="(empty)" />
       </dd>
     </dl>
+  );
+}
+
+/** Words as they'll go out: a long one cut after 12 lines, with a button for the rest. */
+function LongText({ text, empty }: { text: string; empty: string }) {
+  const [whole, setWhole] = useState(false);
+  const cut = collapsed(text);
+  return (
+    <>
+      <p className="whitespace-pre-wrap break-words rounded-md bg-sunken p-2">{cut && !whole ? cut.shown : text || empty}</p>
+      {cut ? (
+        <button type="button" className="mt-1 text-sm text-accent" onClick={() => setWhole(!whole)}>
+          {whole ? "Show less" : `Show all ${cut.total} lines`}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+/** A social post, as it will go out: its words, then its pictures, links and time. Addresses
+ * are text: the card never loads a picture from them. */
+function PostShown({ post }: { post: Post }) {
+  return (
+    <div data-post className="space-y-2 rounded-md border border-line p-3 text-sm">
+      {post.text !== null ? <LongText text={post.text} empty="(no words)" /> : null}
+      {post.rows.length ? (
+        <dl className="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-4">
+          {post.rows.map((row, i) => (
+            <Fragment key={i}>
+              <dt className="text-muted">{row.label}</dt>
+              <dd className="min-w-0 whitespace-pre-wrap break-words">{row.at ? clock(row.at) : row.value}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      ) : null}
+      {post.note ? post.text === null ? <Alert tone="warn">{post.note}</Alert> : <p className="text-xs text-muted">{post.note}</p> : null}
+    </div>
   );
 }
 
@@ -263,6 +301,7 @@ export function DecisionCard({ decision, onDone, inline = false, onEditing }: { 
             </div>
           ) : null}
           {email ? <EmailShown email={email} /> : null}
+          {decision.post ? <PostShown post={decision.post} /> : null}
           {typeof decision.args?.sql === "string" ? <Code>{decision.args.sql}</Code> : null}
           {typeof decision.args?.sql === "string" && decision.args.params ? <Code>{`Values: ${JSON.stringify(decision.args.params)}`}</Code> : null}
           {decision.undo ? (

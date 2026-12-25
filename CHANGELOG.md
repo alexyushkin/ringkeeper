@@ -5,6 +5,10 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **A social post's approval card shows the post**: its words, pictures, links and when it goes out,
+  without pressing Show details. For Instagram and Threads, the card that publishes shows what was
+  prepared earlier, or says so when Ringkeeper can't find it.
+
 ## 0.1.0-beta.64 (2026-12-24)
 
 - **Fixed: approving with an unsaved edit sent the agent's original text.** While you're editing an
