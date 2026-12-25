@@ -5,6 +5,11 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **Fixed: the window could stay on "Starting Ringkeeper…" and never open** on a busy computer or
+  one low on memory. A start that took over 90 seconds was stopped and begun again. It's now left to
+  finish, the window says when it's taking longer than usual, and after 10 minutes it offers Try
+  again.
+
 ## 0.1.0-beta.65 (2026-12-24)
 
 - **A social post's approval card shows the post**: its words, pictures, links and when it goes out,

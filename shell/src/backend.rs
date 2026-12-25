@@ -20,8 +20,33 @@ pub const APP_VERSION: &str = "RINGKEEPER_APP_VERSION";
 const ALREADY_RUNNING: i32 = 3;
 /// How long a backend from another version gets to finish before it's killed.
 const REPLACE_GRACE: Duration = Duration::from_secs(60);
-/// First start migrates the database and makes the master key: give it time.
-const START_TIMEOUT: Duration = Duration::from_secs(90);
+/// How long a start may take before it's given up. Long on purpose: on a busy computer, or one
+/// low on memory, it can take minutes, and stopping it only makes it begin again, just as slowly.
+const START_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+
+/// Why a backend didn't start.
+#[derive(Debug, PartialEq)]
+pub enum StartError {
+    /// It couldn't be run, or it stopped by itself.
+    Failed(String),
+    /// It was still starting when its time was up.
+    TooSlow,
+}
+
+impl From<String> for StartError {
+    fn from(why: String) -> Self {
+        StartError::Failed(why)
+    }
+}
+
+impl std::fmt::Display for StartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StartError::Failed(why) => f.write_str(why),
+            StartError::TooSlow => f.write_str("the backend didn't start in time"),
+        }
+    }
+}
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -32,6 +57,8 @@ pub struct Launcher {
     pub args: Vec<OsString>,
     pub env: Vec<(String, String)>,
     pub data_dir: PathBuf,
+    /// How long a start may take before it's given up.
+    pub start_timeout: Duration,
 }
 
 impl Launcher {
@@ -94,6 +121,7 @@ impl Launcher {
             args,
             env,
             data_dir: data_dir.to_path_buf(),
+            start_timeout: START_TIMEOUT,
         })
     }
 
@@ -305,7 +333,7 @@ impl Backend {
         launcher: &Launcher,
         agent: &ureq::Agent,
         stop: &dyn Fn() -> bool,
-    ) -> Result<Backend, String> {
+    ) -> Result<Backend, StartError> {
         if let Some(runtime) = attach(agent, &launcher.data_dir) {
             let running = runtime.version.clone();
             let found = Backend {
@@ -330,12 +358,12 @@ impl Backend {
         let mut retried = false;
         loop {
             let mut child = launcher.spawn()?;
-            let deadline = Instant::now() + START_TIMEOUT;
+            let deadline = Instant::now() + launcher.start_timeout;
             loop {
                 if stop() {
                     kill_tree(child.id());
                     let _ = child.wait();
-                    return Err("stopped while starting".into());
+                    return Err(StartError::Failed("stopped while starting".into()));
                 }
                 if let Ok(Some(exit)) = child.try_wait() {
                     if exit.code() == Some(ALREADY_RUNNING) && !retried {
@@ -348,7 +376,9 @@ impl Backend {
                         thread::sleep(Duration::from_secs(1));
                         break;
                     }
-                    return Err(format!("the backend exited ({exit}) while starting"));
+                    return Err(StartError::Failed(format!(
+                        "the backend exited ({exit}) while starting"
+                    )));
                 }
                 if let Some(runtime) = read_runtime(&launcher.data_dir) {
                     if healthy(agent, &runtime) {
@@ -360,7 +390,8 @@ impl Backend {
                 }
                 if Instant::now() > deadline {
                     kill_tree(child.id());
-                    return Err("the backend didn't start in time".into());
+                    let _ = child.wait();
+                    return Err(StartError::TooSlow);
                 }
                 thread::sleep(Duration::from_millis(250));
             }
@@ -413,6 +444,41 @@ impl Backend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A program that runs for a while and never becomes a backend.
+    fn never_ready(data_dir: PathBuf, start_timeout: Duration) -> Launcher {
+        let (program, args): (&str, &[&str]) = if cfg!(windows) {
+            ("ping", &["-n", "60", "127.0.0.1"])
+        } else {
+            ("sleep", &["60"])
+        };
+        Launcher {
+            program: program.into(),
+            args: args.iter().map(Into::into).collect(),
+            env: Vec::new(),
+            data_dir,
+            start_timeout,
+        }
+    }
+
+    #[test]
+    fn a_start_is_given_up_only_when_its_time_is_up() {
+        let data = std::env::temp_dir().join(format!("rk-shell-slow-{}", std::process::id()));
+        fs::create_dir_all(&data).unwrap();
+        let patience = Duration::from_secs(2);
+        let launcher = never_ready(data.clone(), patience);
+        let began = Instant::now();
+        let ended = Backend::start(&launcher, &agent(), &|| false).err();
+        assert_eq!(ended, Some(StartError::TooSlow));
+        assert!(began.elapsed() >= patience);
+
+        // One that can't even run is a failure, not a slow start.
+        let mut missing = never_ready(data.clone(), patience);
+        missing.program = data.join("not-here");
+        let ended = Backend::start(&missing, &agent(), &|| false).err();
+        assert!(matches!(ended, Some(StartError::Failed(_))));
+        fs::remove_dir_all(&data).unwrap();
+    }
 
     #[test]
     fn the_installed_layout_runs_embedded_python_with_bundled_git() {

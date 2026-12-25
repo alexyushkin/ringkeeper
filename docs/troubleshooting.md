@@ -21,6 +21,15 @@ For one connection, open its card's **Details** and use **Copy details for suppo
 The beta isn't signed yet. Click **More info › Run anyway**. The installer comes
 from the [releases page](https://github.com/alexyushkin/ringkeeper-releases/releases/latest).
 
+## The window stays on "Starting Ringkeeper…"
+
+It usually takes a few seconds. On a busy computer, or one low on memory, it can take minutes:
+after 20 seconds the window says it's taking longer than usual. Leave it open, and close other apps
+if you can. Closing the window doesn't stop or restart it; Ringkeeper carries on in the tray.
+
+After 10 minutes, or if it keeps stopping, the window says it couldn't start and offers **Try
+again**.
+
 ## "Can't reach Ringkeeper's backend"
 
 The part of Ringkeeper that does the work stopped. Quit Ringkeeper from the tray

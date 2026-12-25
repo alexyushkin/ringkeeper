@@ -817,6 +817,12 @@
 },
 {
 "doc": "troubleshooting",
+"anchor": "the-window-stays-on-starting-ringkeeper",
+"title": "The window stays on \"Starting Ringkeeper…\"",
+"text": "It usually takes a few seconds. On a busy computer, or one low on memory, it can take minutes: after 20 seconds the window says it's taking longer than usual. Leave it open, and close other apps if you can. Closing the window doesn't stop or restart it; Ringkeeper carries on in the tray. After 10 minutes, or if it keeps stopping, the window says it couldn't start and offers **Try again**."
+},
+{
+"doc": "troubleshooting",
 "anchor": "cant-reach-ringkeepers-backend",
 "title": "\"Can't reach Ringkeeper's backend\"",
 "text": "The part of Ringkeeper that does the work stopped. Quit Ringkeeper from the tray icon and open it again. If it keeps happening, report a problem: the logs say why it stopped."
