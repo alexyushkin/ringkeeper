@@ -48,7 +48,8 @@ run, on which connection, for which client and project. **Approve** runs it;
 
 The card shows what's being approved without a click. For an email or a draft, that's To,
 Subject and the body (a long body shows its first 12 lines, with **Show all** for the rest);
-for other changes, the values that matter, like the SQL or the amount. **Show details** is
+for a social post, its words, pictures (their address and description), links and when it goes
+out; for other changes, the values that matter, like the SQL or the amount. **Show details** is
 only for the raw arguments.
 
 On a task or conversation page, what's waiting for you (approvals, questions, plans) is
@@ -129,6 +130,10 @@ what goes out there, and Approvals puts them together under **Post to all**. Pos
 when they're for the same client and from the same task, or asked for within five minutes of
 each other. A post that needs its connection's name typed still does: the group has a box for
 each. Any card can still be approved or denied by itself.
+
+Instagram and Threads publish in two steps: preparing the post, then publishing it. Both cards
+show the post. If Ringkeeper no longer has it (the activity log clears what calls contained after
+30 days), the second card says so and gives the post's ID, so you can check it first.
 
 ## A tool that asks you something
 
