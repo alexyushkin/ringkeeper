@@ -1,7 +1,7 @@
 """A client's month: what was done for them and what it cost, the report (Markdown, PDF, CSV),
 the monthly cap, and the report emailed to them, held for approval like any send.
 
-Two made-up clients: General Informatics LLC, with two projects, and Acme. One client's month
+Two made-up clients: Granite Inkworks LLC, with two projects, and Acme. One client's month
 never shows the other's work.
 """
 
@@ -49,7 +49,7 @@ from tests.helpers import bind, make_instance, make_project
 owner, admin, setup_code = test_web_api.owner, test_web_api.admin, test_web_api.setup_code
 server = test_core_connections.server
 
-GI, ACME = "General Informatics LLC", "Acme"
+GI, ACME = "Granite Inkworks LLC", "Acme"
 SITE, SHOP, PORTAL = "gi-site", "gi-shop", "acme-portal"
 
 
@@ -348,14 +348,14 @@ def test_the_report_is_emailed_only_once_approved(
 
     other = owner.post(
         f"/clients/{gi}/month/email",
-        json={"month": month, "to": "ops@generalinformatics.example", "connection": "acme-mail"},
+        json={"month": month, "to": "ops@graniteinkworks.example", "connection": "acme-mail"},
     )
     assert other.status_code == 422
     assert "isn't a mail connection" in other.json()["detail"]
 
     held = owner.post(
         f"/clients/{gi}/month/email",
-        json={"month": month, "to": "ops@generalinformatics.example", "connection": "gi-mail"},
+        json={"month": month, "to": "ops@graniteinkworks.example", "connection": "gi-mail"},
     )
     assert held.status_code == 200, held.text
     assert not sender.sent  # a draft, waiting in Approvals
@@ -366,7 +366,7 @@ def test_the_report_is_emailed_only_once_approved(
             DecisionStatus.PENDING, "send_email", SHOP,
         )  # fmt: skip
         assert decision.args is not None
-        assert decision.args["to"] == ["ops@generalinformatics.example"]
+        assert decision.args["to"] == ["ops@graniteinkworks.example"]
         assert decision.args["body"].startswith(f"# {GI}: ")
 
     asyncio.run(calls.approve(held.json()["decision_id"], by="owner", vault=vault))

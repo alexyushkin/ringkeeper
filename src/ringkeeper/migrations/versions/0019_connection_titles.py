@@ -1,8 +1,8 @@
 """A connection's title: `instances.title`, its name as people read it.
 
 A connection's `name` is a slug the AI and URLs use, made from what was typed
-or from the client and service ("general-informatics-llc-a-y-yushkin"). The
-title is what the app shows ("Google · a.y.yushkin@gmail.com"), and can be
+or from the client and service ("granite-inkworks-llc-info"). The
+title is what the app shows ("Google · info@graniteink.example"), and can be
 changed without touching the name. Existing connections get one from their
 service and account, host or client; a tool imported from Claude keeps showing
 its name, which is already what it was called. Runs on both databases.

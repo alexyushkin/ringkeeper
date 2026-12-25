@@ -381,7 +381,7 @@ def test_a_question_about_the_setup_is_answered_from_ringkeeper_s_own_data() -> 
 
 
 def test_answers_name_clients_as_people_read_them() -> None:
-    """From real use: an answer listed "general-informatics-llc", the client's slug."""
+    """From real use: an answer listed "granite-inkworks-llc", the client's slug."""
     with session_scope() as session:
         clients.rename(session, "globex", "Globex Corporation")
     ask("How many clients do we have?")

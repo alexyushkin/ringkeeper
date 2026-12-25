@@ -821,7 +821,7 @@ def unbind_connection(name: str, instance: str, session: WriteSessionDep) -> Non
 
 class ConnectionIn(Input):
     name: Slug
-    title: Title | None = None  # as shown ("n8n · n8n.geninfos.com")
+    title: Title | None = None  # as shown ("n8n · n8n.graniteink.example")
     type: InstanceType
     env: Env
     owner: NonEmpty

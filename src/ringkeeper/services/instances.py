@@ -112,7 +112,7 @@ def excluded(instance: Instance, project: Project) -> bool:
 
 
 def google_title(session: Session, owner: str, email: str, *, shared: bool) -> str:
-    """A Google account's name: "Google · General Informatics LLC · info@…", so two clients'
+    """A Google account's name: "Google · Granite Inkworks LLC · info@…", so two clients'
     accounts on one address don't read the same; your own is "Google · info@…"."""
     if shared or owner == SHARED_OWNER:
         return f"Google · {email}"

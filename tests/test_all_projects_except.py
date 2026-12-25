@@ -53,7 +53,7 @@ def everywhere(database_url: str) -> None:
         make_project(session, "acme-web", owner="Acme")
         make_project(session, "acme-app", owner="Acme")
         make_project(session, "globex-portal", owner="globex")
-        make_project(session, "gi-messages", owner="General Informatics")
+        make_project(session, "gi-messages", owner="Granite Inkworks")
         make_instance(
             session, "tool", N8N, base_url="https://n8n.example.com",
             owner=instances.SHARED_OWNER, shared=True, all_projects=True,
@@ -110,7 +110,7 @@ def test_only_for_all_projects_and_only_real_projects(everywhere: None) -> None:
 
 
 def test_the_connection_says_what_it_reaches(owner: TestClient) -> None:
-    for name, client in (("acme-web", "Acme"), ("gi-messages", "General Informatics")):
+    for name, client in (("acme-web", "Acme"), ("gi-messages", "Granite Inkworks")):
         assert owner.post("/projects", json={"name": name, "owner": client}).status_code == 201
     created = owner.post(
         "/connections",

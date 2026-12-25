@@ -133,7 +133,7 @@ interface Target {
   onAdded: (name: string) => void;
 }
 
-/** "Notion · General Informatics LLC" for a client's; your own tool by itself. */
+/** "Notion · Granite Inkworks LLC" for a client's; your own tool by itself. */
 const titleFor = (kind: Kind, client: string, service: string) => defaultTitle(service, "", kind === "shared" ? undefined : client);
 
 function errorText(err: unknown): string {

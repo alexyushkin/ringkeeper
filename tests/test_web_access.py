@@ -21,8 +21,8 @@ from tests.helpers import make_project
 @pytest.fixture(autouse=True)
 def projects(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-site", owner="General Informatics LLC", title="Website")
-        make_project(session, "gi-blog", owner="General Informatics LLC", title="Blog")
+        make_project(session, "gi-site", owner="Granite Inkworks LLC", title="Website")
+        make_project(session, "gi-blog", owner="Granite Inkworks LLC", title="Blog")
         make_project(session, "my-project", owner="Alexey", title="My Project")
         clients.set_own(session, "alexey", True)
 

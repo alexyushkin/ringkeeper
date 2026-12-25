@@ -26,14 +26,14 @@ pytestmark = pytest.mark.usefixtures("task_registry")
 @pytest.fixture(autouse=True)
 def world(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-site", owner="General Informatics LLC", title="Website")
+        make_project(session, "gi-site", owner="Granite Inkworks LLC", title="Website")
         make_instance(
-            session, "gi-google", type=InstanceType.GOOGLE, owner="General Informatics LLC",
-            title="Google · info@geninfos.example",
+            session, "gi-google", type=InstanceType.GOOGLE, owner="Granite Inkworks LLC",
+            title="Google · info@graniteink.example",
         )  # fmt: skip
 
 
-OFFER = "Link General Informatics LLC's Google · info@geninfos.example to Website and retry"
+OFFER = "Link Granite Inkworks LLC's Google · info@graniteink.example to Website and retry"
 
 
 def not_done_task() -> str:
@@ -87,7 +87,7 @@ def test_the_chat_gets_the_reason_and_the_button() -> None:
         button = news.offer_button(task)
     assert said.startswith("✖ Website: not done\nThere's no email connection on this project.")
     assert said.endswith(
-        "Link General Informatics LLC's Google · info@geninfos.example to Website and retry?"
+        "Link Granite Inkworks LLC's Google · info@graniteink.example to Website and retry?"
     )
     assert button is not None
     assert button[1] == f"rkl:{ident}"
@@ -110,7 +110,7 @@ def test_a_missing_automation_tool_recommends_airtable_s_own_server() -> None:
     ends not done over that, and the client hasn't added the server, it says so with a link."""
     with session_scope() as session:
         make_instance(session, "gi-airtable", type=InstanceType.AIRTABLE,
-                      owner="General Informatics LLC")  # fmt: skip
+                      owner="Granite Inkworks LLC")  # fmt: skip
     from tests.helpers import bind  # noqa: PLC0415
 
     bind("gi-site", "gi-airtable")
@@ -125,7 +125,7 @@ def test_a_missing_automation_tool_recommends_airtable_s_own_server() -> None:
         assert offer["href"].startswith("/connections/new?service=airtable&client=")
         assert "instance" not in offer  # nothing to link and retry
         make_instance(session, "gi-airtable-mcp", type=InstanceType.MCP,
-                      owner="General Informatics LLC", config={"remote": "airtable"})  # fmt: skip
+                      owner="Granite Inkworks LLC", config={"remote": "airtable"})  # fmt: skip
     with session_scope() as session:
         task = tasks.create_task(session, get_settings(), project="gi-site", prompt="again")
         task.error = "The Airtable tools here can't list automations."

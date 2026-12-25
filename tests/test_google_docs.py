@@ -30,7 +30,7 @@ class FakeDocs:
         self.created: list[dict[str, Any]] = []
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
-        assert request.headers["Authorization"] == "Bearer at:info@geninfos.example"
+        assert request.headers["Authorization"] == "Bearer at:info@graniteink.example"
         path = request.url.path
         if request.method == "GET" and path == f"/v1/documents/{DOC}":
             return httpx2.Response(200, json={
@@ -73,7 +73,7 @@ def docs() -> Iterator[FakeDocs]:
 
 
 def account(*access: str) -> Target:
-    secret = json.dumps({"access_token": "at:info@geninfos.example"})
+    secret = json.dumps({"access_token": "at:info@graniteink.example"})
     return Target("gi-google", Env.PROD, None, Secret("r", secret), config={"access": list(access)})
 
 

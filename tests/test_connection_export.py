@@ -20,7 +20,7 @@ from tests.helpers import make_instance
 
 setup_code, admin, owner = test_web_api.setup_code, test_web_api.admin, test_web_api.owner
 SERVER = Path(__file__).parent / "fixtures" / "fake_meta_ads_mcp.py"
-CLIENT = "general-informatics-llc"
+CLIENT = "granite-inkworks-llc"
 SECRET = "EAAB-made-up-token-123"
 
 
@@ -34,7 +34,7 @@ def add_mcp(tmp_path: Path) -> str:
             session, get_settings(), "gi-ads", InstanceType.MCP, secret
         )
         instances.create_instance(session, InstanceIn(
-            name="gi-ads", title="Meta Ads · General Informatics LLC", type=InstanceType.MCP,
+            name="gi-ads", title="Meta Ads · Granite Inkworks LLC", type=InstanceType.MCP,
             env=Env.PROD, secret_ref=ref, owner=CLIENT,
             config={"remote": "meta_ads", "source": "signin", "app": "a1",
                     "expires_at": "2027-01-12", "account": "Pat Doe"},
@@ -100,9 +100,7 @@ def test_details_for_support_say_how_it_connects_and_nothing_of_the_client(
         instance = instances.get_instance(session, name)
         instance.last_test_at = datetime(2026, 11, 14, 9, 30, tzinfo=UTC)
         instance.last_test_ok = True
-        instance.last_test_message = (
-            "Connected: 7 tools. Accounts: General Informatics LLC (act_111)."
-        )
+        instance.last_test_message = "Connected: 7 tools. Accounts: Granite Inkworks LLC (act_111)."
         instance.config = {**instance.config, "annotations": {"a": {}, "b": {}, "c": {}}}
     with session_scope() as session:
         found = connection_export.support_details(session, name)
@@ -114,7 +112,7 @@ def test_details_for_support_say_how_it_connects_and_nothing_of_the_client(
     assert lines["Tools"] == "3"
     assert __version__ in lines["Ringkeeper"]
     text = found["text"]
-    for private in ("General Informatics", "gi", "act_111", "Pat Doe", SECRET):
+    for private in ("Granite Inkworks", "gi", "act_111", "Pat Doe", SECRET):
         assert private not in text
 
 

@@ -1,7 +1,7 @@
 """Recipes: an agent and its routines as one file, with nothing that names a client or holds a
 key; read from a file or an https link, shown first, added with routines paused; never code.
 
-General Informatics LLC is the client a recipe comes from, Acme the one it goes to.
+Granite Inkworks LLC is the client a recipe comes from, Acme the one it goes to.
 """
 
 import json
@@ -38,7 +38,7 @@ def two_clients(database_url: str) -> tuple[str, str]:
     vault.store("file://gi/github", "ghp_fakefakefakefakefakefakefake12")
     vault.store("file://acme/n8n", "acme-n8n-key-fake-0987654321")
     with session_scope() as session:
-        gi = clients.ensure(session, "General Informatics LLC")
+        gi = clients.ensure(session, "Granite Inkworks LLC")
         acme = clients.ensure(session, "Acme")
         make_project(session, GI_SITE, owner=gi)
         make_project(session, ACME_SHOP, owner=acme)
@@ -63,7 +63,7 @@ def two_clients(database_url: str) -> tuple[str, str]:
                       event={"source": "n8n", "connection": "gi-n8n"}),
             RoutineIn("When a check fails", "fixer", "Look at {{event.link}}", "event",
                       event={"source": "github", "connection": "gi-github",
-                             "repo": "general-informatics/site", "watch": "checks"}),
+                             "repo": "granite-inkworks/site", "watch": "checks"}),
             RoutineIn("Weekly look", "fixer", "Weekly look", "schedule",
                       schedule={"every": "week", "days": ["mon"], "time": "09:00"}),
         ):  # fmt: skip
@@ -79,7 +79,7 @@ def exported() -> recipes.Recipe:
 def test_an_exported_recipe_names_no_client_and_holds_no_key(two_clients: tuple[str, str]) -> None:
     recipe = exported()
     text = recipes.as_text(recipe)
-    for client_specific in (SECRET, "gi-n8n", "gi-github", "general-informatics/site",
+    for client_specific in (SECRET, "gi-n8n", "gi-github", "granite-inkworks/site",
                             "America/New_York", "n8n.gi.example"):  # fmt: skip
         assert client_specific not in text
     data = json.loads(text)
@@ -98,7 +98,7 @@ def test_a_recipe_is_added_to_another_client_s_project_with_routines_paused(
     recipe = recipes.parse(recipes.as_text(exported()))
     with session_scope() as session:
         asked = recipes.needs(session, ACME_SHOP, recipe)
-    # Acme has an n8n and no GitHub; never General Informatics' connections.
+    # Acme has an n8n and no GitHub; never Granite Inkworks' connections.
     assert asked["connections"] == {"github": [], "n8n": ["acme-n8n"]}
     assert asked["required"] == ["github", "n8n"]  # its routines watch both
     assert asked["events"] == [[], ["connection", "repo"], ["connection"]]

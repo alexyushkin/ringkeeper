@@ -95,7 +95,7 @@ class ProjectIn(_Input):
     models: dict[ModelKey, ModelId] = Field(default_factory=dict[ModelKey, ModelId])
 
 
-# A connection's name as people read it ("n8n · n8n.geninfos.com"); the slug
+# A connection's name as people read it ("n8n · n8n.graniteink.example"); the slug
 # `name` is what the AI and the URLs use.
 class InstanceIn(_Input):
     name: Slug

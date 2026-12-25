@@ -20,8 +20,8 @@ from tests.helpers import bind, make_instance, make_project
 @pytest.fixture(autouse=True)
 def projects(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-site", owner="General Informatics LLC", title="Website")
-        make_project(session, "gi-blog", owner="General Informatics LLC", title="Blog")
+        make_project(session, "gi-site", owner="Granite Inkworks LLC", title="Website")
+        make_project(session, "gi-blog", owner="Granite Inkworks LLC", title="Blog")
         make_project(session, "my-project", owner="Alexey", title="My Project")
 
 
@@ -56,7 +56,7 @@ UNSURE = output(
 
 
 @pytest.mark.parametrize("source", ["web", "slack", "discord", "telegram"])
-@pytest.mark.parametrize("reply", ["Blog", "the blog one", "General Informatics, Blog"])
+@pytest.mark.parametrize("reply", ["Blog", "the blog one", "Granite Inkworks, Blog"])
 def test_naming_the_project_answers_which_project(source: str, reply: str) -> None:
     thread = say("Fix the contact form", source=source)
     route(UNSURE)
@@ -83,7 +83,7 @@ def test_none_of_these_answers_it_too() -> None:
 def test_yes_is_the_go_ahead_on_production() -> None:
     with session_scope() as session:
         make_instance(
-            session, "gi-db", env=Env.PROD, owner="General Informatics LLC",
+            session, "gi-db", env=Env.PROD, owner="Granite Inkworks LLC",
             secret_ref="aws-sm://gi/db",
         )  # fmt: skip
     bind("gi-site", "gi-db")
@@ -120,7 +120,7 @@ def test_names_are_matched_as_whole_words() -> None:
     with session_scope() as session:
         assert named_project(session, "My Project please") == "my-project"
         assert named_project(session, "Alexey") == "my-project"  # the client's only project
-        assert named_project(session, "General Informatics") is None  # two projects, no default
+        assert named_project(session, "Granite Inkworks") is None  # two projects, no default
         assert named_project(session, "website or blog") is None  # two: not an answer
         assert named_project(session, "blogging tips") is None
         assert inbox.NO_PROJECT
@@ -151,7 +151,7 @@ def test_a_greeting_isn_t_placed_by_the_next_message() -> None:
 def test_ok_after_other_messages_isn_t_a_go_ahead() -> None:
     with session_scope() as session:
         make_instance(
-            session, "gi-db", env=Env.PROD, owner="General Informatics LLC",
+            session, "gi-db", env=Env.PROD, owner="Granite Inkworks LLC",
             secret_ref="aws-sm://gi/db",
         )  # fmt: skip
     bind("gi-site", "gi-db")

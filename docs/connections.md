@@ -27,7 +27,7 @@ here once per client.
   live data: every change on it waits for your approval. On staging and test data,
   a built-in service's changes run straight away, and are logged (texts and emails
   still wait).
-- **Its name** reads like "n8n · n8n.geninfos.com". A Google account's says whose it is:
+- **Its name** reads like "n8n · n8n.graniteink.example". A Google account's says whose it is:
   "Google · Acme Corp · info@…". Change it under Details › Change. A client's
   connection given the name another one has gets its client's name added ("Database · Acme").
   If two still have the same name, the card offers a clearer one.

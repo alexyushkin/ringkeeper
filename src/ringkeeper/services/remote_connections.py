@@ -59,7 +59,7 @@ class NewConnection:
     scope: dict[str, str] | None = None
     shared: bool = False  # a shared tool (an MCP server with no client's data)
     all_projects: bool = False
-    title: str | None = None  # as shown ("Notion · General Informatics LLC")
+    title: str | None = None  # as shown ("Notion · Granite Inkworks LLC")
 
     def as_dict(self) -> dict[str, Any]:
         return {

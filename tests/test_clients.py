@@ -49,14 +49,14 @@ def test_a_client_is_named_as_typed_and_listed_without_projects(owner: TestClien
     # A connection for a new client creates the client; it has no projects yet.
     added = owner.post(
         "/connections",
-        json={"name": "gi-n8n", "type": "n8n", "env": "dev", "owner": "General Informatics LLC",
+        json={"name": "gi-n8n", "type": "n8n", "env": "dev", "owner": "Granite Inkworks LLC",
               "secret": "k", "base_url": "https://n8n.example.com"},
     )  # fmt: skip
     assert added.status_code == 201, added.text
-    assert added.json()["owner"] == "general-informatics-llc"
+    assert added.json()["owner"] == "granite-inkworks-llc"
     clients_now = listed(owner)
-    assert clients_now["General Informatics LLC"]["connections"] == 1
-    assert clients_now["General Informatics LLC"]["projects"] == 0
+    assert clients_now["Granite Inkworks LLC"]["connections"] == 1
+    assert clients_now["Granite Inkworks LLC"]["projects"] == 0
     assert clients_now["Acme Windows & Doors"]["connections"] == 0
     # A project for an existing client, typed by its name, uses its slug.
     project = owner.post("/projects", json={"name": "acme-site", "owner": "Acme Windows & Doors"})

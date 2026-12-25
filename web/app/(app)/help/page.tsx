@@ -12,7 +12,7 @@ import { DOCS, docUrl } from "@/lib/client/docs";
 
 const CONCEPTS: [string, string, string][] = [
   ["Request", "What you ask, in your own words: typed or spoken, in the app or on Telegram. This is how nearly everything starts, and it's all you need.", "concepts"],
-  ["Client", "Someone you do work for, like General Informatics LLC Their projects and connections are kept apart from every other client's.", "concepts"],
+  ["Client", "Someone you do work for, like Granite Inkworks LLC. Their projects and connections are kept apart from every other client's.", "concepts"],
   ["Project", "One piece of a client's work: a website, an app, a set of automations. A request goes to one project, and works in its folder.", "concepts"],
   ["Connection", "A client's service a project can use: a database, Airtable, GitHub, a Google account. Ringkeeper keeps the key; the AI never sees it.", "connections"],
   ["Shared tool", "A tool of yours that holds no client's data, like a web browser or files on this computer. You can give it to any client's projects.", "connections"],

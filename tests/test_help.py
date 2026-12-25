@@ -134,18 +134,18 @@ def test_a_client_with_nothing_yet_gets_add_project_first() -> None:
     from ringkeeper.services import clients  # noqa: PLC0415
 
     with session_scope() as session:
-        clients.ensure(session, "General Informatics")
-    model = FakeModel(["General Informatics has no projects yet, so add one first.\nSOURCES: 1"])
+        clients.ensure(session, "Granite Inkworks")
+    model = FakeModel(["Granite Inkworks has no projects yet, so add one first.\nSOURCES: 1"])
     with session_scope() as session:
         helped = guide.answer(
-            session, get_settings(), model, "How do I link a connection for General Informatics?"
+            session, get_settings(), model, "How do I link a connection for Granite Inkworks?"
         )
     assert (
-        '"general-informatics": "General Informatics"' in model.calls[0][1]
+        '"granite-inkworks": "Granite Inkworks"' in model.calls[0][1]
     )  # the model knows it has none
     assert helped.actions[0] == {
         "label": "Add project",
-        "href": "/projects/new?client=general-informatics",
+        "href": "/projects/new?client=granite-inkworks",
     }
 
 

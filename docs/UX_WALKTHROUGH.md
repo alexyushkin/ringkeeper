@@ -89,7 +89,7 @@ A read ran straight away; activating a workflow on the production n8n waited:
 
 **Where I hesitated**
 
-- After adding a project for a new client, the page showed `general-informatics-llc`. Fixed.
+- After adding a project for a new client, the page showed `granite-inkworks-llc`. Fixed.
 - The header read "1 project · 1 · 1 production connection". Now "1 project · 1 connection (1 production)".
 - After linking from the success card, the card above it still said "Not linked". Fixed.
 
@@ -102,7 +102,7 @@ holds none. The official server is on top:
 ![All except Demo Co](ux-walkthrough/c04-all-except-demo-co.png)
 ![The project has it](ux-walkthrough/c05-project-has-it.png)
 
-Checked: `geninfos-website` has it, `demo-shop` (Demo Co) doesn't.
+Checked: `graniteink-website` has it, `demo-shop` (Demo Co) doesn't.
 
 **Where I hesitated**
 

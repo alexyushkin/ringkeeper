@@ -20,8 +20,8 @@ from tests.helpers import bind, make_instance, make_project
 @pytest.fixture(autouse=True)
 def projects(database_url: str) -> None:
     with session_scope() as session:
-        make_project(session, "gi-site", owner="General Informatics LLC", title="Website")
-        make_project(session, "gi-blog", owner="General Informatics LLC", title="Blog")
+        make_project(session, "gi-site", owner="Granite Inkworks LLC", title="Website")
+        make_project(session, "gi-blog", owner="Granite Inkworks LLC", title="Blog")
         make_project(session, "acme-shop", owner="Acme", title="Shop")
 
 
@@ -71,39 +71,39 @@ def test_client_level_work_goes_to_the_client_s_only_project() -> None:
 
 def test_client_level_work_goes_to_the_chosen_default_project() -> None:
     with session_scope() as session:
-        clients.set_default_project(session, "general-informatics-llc", "gi-blog")
-    ask("Read General Informatics' latest email and summarize it")
+        clients.set_default_project(session, "granite-inkworks-llc", "gi-blog")
+    ask("Read Granite Inkworks' latest email and summarize it")
     route(unsure("gi-site", "gi-blog", project_specific=False))
     assert started() == ["gi-blog"]
     assert questions() == []
 
 
 def test_without_a_default_it_asks_once_and_offers_to_set_one() -> None:
-    ask("Read General Informatics' latest email and summarize it")
+    ask("Read Granite Inkworks' latest email and summarize it")
     route(unsure("gi-site", "gi-blog", project_specific=False))
     [question] = questions()
     payload = question.payload or {}
-    assert payload["offer_default"] == "general-informatics-llc"
+    assert payload["offer_default"] == "granite-inkworks-llc"
     assert payload["reason"] == "It could be for Website or Blog."  # plain, no numbers
 
 
 def test_project_work_still_asks_and_says_why() -> None:
     why = "Both Website and Blog have a contact form."
-    ask("Fix the contact form for General Informatics")
+    ask("Fix the contact form for Granite Inkworks")
     route(unsure("gi-site", "gi-blog", why=why))
     [question] = questions()
     payload = question.payload or {}
     assert payload["reason"] == why
     assert "offer_default" not in payload  # a default wouldn't decide this
     with session_scope() as session:
-        clients.set_default_project(session, "general-informatics-llc", "gi-blog")
-    ask("Fix the other contact form for General Informatics")
+        clients.set_default_project(session, "granite-inkworks-llc", "gi-blog")
+    ask("Fix the other contact form for Granite Inkworks")
     route(unsure("gi-site", "gi-blog", why=why))
     assert len(questions()) == 2  # project work isn't sent to the default
 
 
 def test_the_answer_is_remembered_in_the_same_conversation() -> None:
-    thread = ask("Fix the contact form for General Informatics")
+    thread = ask("Fix the contact form for Granite Inkworks")
     route(unsure("gi-site", "gi-blog"))
     [question] = questions()
     with session_scope() as session:
@@ -115,7 +115,7 @@ def test_the_answer_is_remembered_in_the_same_conversation() -> None:
     route(unsure("gi-site", "gi-blog", prompt="Make the contact form's button blue."))
     assert started() == ["gi-blog", "gi-blog"]
     assert questions() == []
-    ask("Make the button blue on General Informatics' site too")  # a new conversation
+    ask("Make the button blue on Granite Inkworks' site too")  # a new conversation
     route(unsure("gi-site", "gi-blog"))
     assert len(questions()) == 1
 
@@ -124,15 +124,15 @@ def test_a_connection_only_one_of_the_client_s_projects_has_decides_it() -> None
     """From the self-test: "Read Demo Co's newest email" asked which project, though only
     one of Demo Co's projects has the mail connection the task was to use."""
     with session_scope() as session:
-        make_instance(session, "gi-mail", type=InstanceType.MCP, owner="General Informatics LLC")
+        make_instance(session, "gi-mail", type=InstanceType.MCP, owner="Granite Inkworks LLC")
     bind("gi-site", "gi-mail")
     read = "Using the gi-mail connection, report the newest email's subject."
-    ask("Read General Informatics' newest email and tell me its subject")
+    ask("Read Granite Inkworks' newest email and tell me its subject")
     route(output(routed("gi-site", 0.85, prompt=read)))
     assert started() == ["gi-site"]
     assert questions() == []
     bind("gi-blog", "gi-mail")  # both have it: which one is still the operator's call
-    ask("Read General Informatics' newest email and tell me its subject")
+    ask("Read Granite Inkworks' newest email and tell me its subject")
     route(output(routed("gi-site", 0.85, prompt=read)))
     assert len(questions()) == 1
 
@@ -141,6 +141,6 @@ def test_a_default_must_be_the_client_s_own_project() -> None:
     from ringkeeper.errors import RuleViolationError  # noqa: PLC0415
 
     with session_scope() as session, pytest.raises(RuleViolationError, match="isn't one of"):
-        clients.set_default_project(session, "general-informatics-llc", "acme-shop")
+        clients.set_default_project(session, "granite-inkworks-llc", "acme-shop")
     with session_scope() as session:
-        assert session.get_one(Client, "general-informatics-llc").default_project is None
+        assert session.get_one(Client, "granite-inkworks-llc").default_project is None

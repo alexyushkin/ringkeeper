@@ -8,7 +8,7 @@ const rows = [
   { key: "acme-orders", text: "Acme orders", group: "Acme Bakery" },
   { key: "acme-site", text: "Acme site", group: "Acme Bakery" },
   { key: "demo-shop", text: "Demo shop", group: "Demo Co" },
-  { key: "gi-copy", text: "Newsletter copy", group: "General Informatics LLC", disabled: true },
+  { key: "gi-copy", text: "Newsletter copy", group: "Granite Inkworks LLC", disabled: true },
   { key: "desk", text: "Your desk" },
 ];
 
@@ -59,7 +59,7 @@ test("rows are grouped by client in the order they appear, ungrouped last", () =
     [
       ["Acme Bakery", ["acme-orders", "acme-site"]],
       ["Demo Co", ["demo-shop"]],
-      ["General Informatics LLC", ["gi-copy"]],
+      ["Granite Inkworks LLC", ["gi-copy"]],
       ["", ["desk"]],
     ],
   );

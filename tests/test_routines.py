@@ -63,7 +63,7 @@ def gi(database_url: str, tmp_path: Path) -> Path:
     with session_scope() as session:
         agents.create_agent(
             session, "gi",
-            AgentIn("Follow-up", "Be brief. Sign as General Informatics.", ("gi-sms",),
+            AgentIn("Follow-up", "Be brief. Sign as Granite Inkworks.", ("gi-sms",),
                     model="claude-haiku-5-5", effort="low", autonomy="strict"),
         )  # fmt: skip
     return folder
@@ -178,7 +178,7 @@ def test_the_agent_s_instructions_model_and_autonomy_reach_the_worker(gi: Path) 
     manager.wait_idle()
     task = json.loads(fake.started[0].env["RINGKEEPER_TASK"])
     assert task["prompt"].startswith("You are the follow-up agent for this project.")
-    assert "Be brief. Sign as General Informatics." in task["prompt"]
+    assert "Be brief. Sign as Granite Inkworks." in task["prompt"]
     assert "Digest for " in task["prompt"]
     assert (task["model"], task["effort"]) == ("claude-haiku-5-5", "low")
     assert task["max_turns"] == 40  # the routine's steps per run
@@ -335,12 +335,11 @@ def test_pausing_stops_runs_at_every_level(gi: Path) -> None:
 def test_agents_and_routines_through_the_api(owner: TestClient, tmp_path: Path) -> None:
     get_vault().store(get_settings().claude_api_key_ref, CLAUDE_API_KEY)
     assert (
-        owner.post("/projects", json={"name": "gi", "owner": "General Informatics"}).status_code
-        == 201
+        owner.post("/projects", json={"name": "gi", "owner": "Granite Inkworks"}).status_code == 201
     )
     made = owner.post(
         "/connections",
-        json={"name": "gi-n8n", "type": "n8n", "env": "dev", "owner": "general-informatics",
+        json={"name": "gi-n8n", "type": "n8n", "env": "dev", "owner": "granite-inkworks",
               "secret": "k", "base_url": "https://n8n.example.com"},
     )  # fmt: skip
     assert made.status_code == 201, made.text
@@ -434,7 +433,7 @@ def test_a_new_airtable_record_starts_one_run(gi: Path, monkeypatch: pytest.Monk
 
 
 def test_agents_and_routines_across_projects_follow_the_switcher(owner: TestClient) -> None:
-    for name, client in (("gi", "General Informatics"), ("acme-web", "Acme")):
+    for name, client in (("gi", "Granite Inkworks"), ("acme-web", "Acme")):
         made = owner.post("/projects", json={"name": name, "owner": client})
         assert made.status_code == 201, made.text
         added = owner.post(f"/projects/{name}/agents", json={"name": "digest"})
@@ -446,13 +445,13 @@ def test_agents_and_routines_across_projects_follow_the_switcher(owner: TestClie
     everyone = owner.get("/agents").json()
     assert [(a["project"], a["client"], a["name"], a["routines"]) for a in everyone] == [
         ("acme-web", "acme", "digest", 0),
-        ("gi", "general-informatics", "digest", 1),
+        ("gi", "granite-inkworks", "digest", 1),
     ]
     assert [
-        a["project"] for a in owner.get("/agents", params={"client": "general-informatics"}).json()
+        a["project"] for a in owner.get("/agents", params={"client": "granite-inkworks"}).json()
     ] == ["gi"]
     assert [a["project"] for a in owner.get("/agents", params={"project": "acme-web"}).json()] == [
         "acme-web"
     ]
     assert owner.get("/routines", params={"client": "acme"}).json() == []
-    assert len(owner.get("/routines", params={"client": "general-informatics"}).json()) == 1
+    assert len(owner.get("/routines", params={"client": "granite-inkworks"}).json()) == 1

@@ -39,7 +39,7 @@ from tests.helpers import make_project
 
 SERVER = Path(__file__).parent / "fixtures" / "fake_meta_ads_mcp.py"
 NAME = "gi-meta-ads"
-CLIENT = "general-informatics-llc"
+CLIENT = "granite-inkworks-llc"
 
 
 # --- The shelf ---
@@ -157,7 +157,7 @@ def happened(file: Path) -> list[dict[str, Any]]:
 
 
 def test_reads_run(ran: Path) -> None:
-    assert "General Informatics LLC" in call("ads_get_ad_accounts")["text"]
+    assert "Granite Inkworks LLC" in call("ads_get_ad_accounts")["text"]
     assert "Spring sale" in call("ads_get_ad_entities", ad_account_id="act_111")["text"]
     assert "up" in call("ads_insights_performance_trend", ad_account_id="act_111")["text"]
     assert happened(ran) == []
