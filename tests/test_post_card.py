@@ -94,7 +94,8 @@ def test_a_field_without_a_name_here_still_shows() -> None:
 @pytest.mark.parametrize("service", ["instagram", "threads"])
 def test_publishing_shows_what_was_prepared(service: str) -> None:
     words = "caption" if service == "instagram" else "text"
-    body = {words: "Our new menu", "image_url": "https://acme.example/m.jpg", "alt_text": "A menu"}
+    # Not in the card's order, which mustn't depend on the call's (or on the database's).
+    body = {"alt_text": "A menu", "image_url": "https://acme.example/m.jpg", words: "Our new menu"}
     _ran(_call(f"{service}.prepare_post", body=body), {"id": POST})
     card = _card(_call(f"{service}.publish_post", body={"creation_id": POST}))
     assert card is not None

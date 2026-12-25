@@ -25,12 +25,14 @@ POSTS = frozenset({
     "prepare_post", "publish_post",
 })  # fmt: skip
 WORDS = ("text", "message", "caption")
+# In the order the card shows them: Postgres doesn't keep the order a call's fields came in.
 LABELS = {
     "url": "Picture", "file": "Picture", "image_url": "Picture", "video_url": "Video",
     "alt": "Described as", "alt_text": "Described as", "alt_text_custom": "Described as",
     "link": "Link", "link_attachment": "Link", "reply_to_id": "Reply to", "media_type": "Kind",
     "langs": "Language", "post_id": "Post", "comment_id": "Reply to", "account": "Account",
 }  # fmt: skip
+ORDER = {key: place for place, key in enumerate(LABELS)}
 SCHEDULED = "scheduled_publish_time"
 UNPUBLISHED = "Nobody sees it until it's published"
 MOST_PIECES = 20  # a carousel's or a post's pictures, each made by its own call
@@ -164,7 +166,8 @@ def _shown(args: JSON, made: _Made | None) -> JSON:
     when = body.pop(SCHEDULED, None)
     for key in (*WORDS, "children", "attached_media", "is_carousel_item"):
         body.pop(key, None)
-    rows += [_row(k, v) for k, v in body.items() if v not in (None, "")]
+    fields = sorted(body.items(), key=lambda field: (ORDER.get(field[0], len(ORDER)), field[0]))
+    rows += [_row(k, v) for k, v in fields if v not in (None, "")]
     if when:
         rows.append(_when(when))
     elif held_back:
