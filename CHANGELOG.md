@@ -5,6 +5,8 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+## 0.1.0-beta.64 (2026-12-24)
+
 - **Fixed: approving with an unsaved edit sent the agent's original text.** While you're editing an
   approval's text, Approve is now off until you save or cancel, and so are Approve all and Post to
   all when they include it. This was in every version since 0.1.0-beta.61.
