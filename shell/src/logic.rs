@@ -289,6 +289,9 @@ pub fn tooltip(status: Option<&Status>, starting: bool) -> String {
 #[derive(Default)]
 pub struct Crashes {
     recent: VecDeque<Instant>,
+    /// Starts in a row that failed. Counted however far apart they are: on a slow computer
+    /// each can take minutes, and they'd never be five within the window.
+    failed_starts: usize,
 }
 
 /// Five crashes within this window means something is wrong that a restart won't fix.
@@ -313,8 +316,24 @@ impl Crashes {
         Some(Duration::from_secs(1 << (self.recent.len() - 1))) // 1, 2, 4, 8 seconds
     }
 
+    /// Records a start that failed. Returns how long to wait before the next, or None to give up
+    /// until the user asks to try again.
+    pub fn failed_start(&mut self) -> Option<Duration> {
+        self.failed_starts += 1;
+        if self.failed_starts >= CRASH_LIMIT {
+            return None;
+        }
+        Some(Duration::from_secs(1 << (self.failed_starts - 1))) // 1, 2, 4, 8 seconds
+    }
+
+    /// It started, so the failures before it don't count any more.
+    pub fn started(&mut self) {
+        self.failed_starts = 0;
+    }
+
     pub fn clear(&mut self) {
         self.recent.clear();
+        self.failed_starts = 0;
     }
 }
 
@@ -544,5 +563,19 @@ mod tests {
         // Long after, a crash starts the count again.
         let later = start + Duration::from_secs(600);
         assert_eq!(crashes.record(later), Some(Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn failed_starts_give_up_however_slow_each_was() {
+        let mut crashes = Crashes::default();
+        let delays: Vec<Option<Duration>> = (0..5).map(|_| crashes.failed_start()).collect();
+        assert_eq!(delays[0], Some(Duration::from_secs(1)));
+        assert_eq!(delays[3], Some(Duration::from_secs(8)));
+        assert_eq!(delays[4], None);
+        // Trying again, or a start that works, begins the count again.
+        crashes.clear();
+        assert_eq!(crashes.failed_start(), Some(Duration::from_secs(1)));
+        crashes.started();
+        assert_eq!(crashes.failed_start(), Some(Duration::from_secs(1)));
     }
 }

@@ -46,7 +46,7 @@ use tauri_plugin_notification::NotificationExt as _;
 use tauri_plugin_opener::OpenerExt as _;
 use tauri_plugin_updater::{Update, UpdaterExt as _};
 
-use backend::{Backend, Launcher};
+use backend::{Backend, Launcher, StartError};
 use logic::{CheckReport, Crashes, Runtime, Status, UpdateFailure, UPDATE_EVERY, UPDATE_RETRY};
 
 const WINDOW: &str = "main";
@@ -730,12 +730,18 @@ fn supervise(
                     &shell.data_dir,
                     &format!("couldn't start the backend: {error}"),
                 );
-                if !wait_after_crash(app, commands, &mut crashes) {
+                // One that ran out of time isn't tried again by itself: it would be as slow.
+                let (delay, gave_up) = match error {
+                    StartError::Failed(_) => (crashes.failed_start(), "failed"),
+                    StartError::TooSlow => (None, "slow"),
+                };
+                if !wait_to_restart(app, commands, &mut crashes, delay, gave_up) {
                     break;
                 }
                 continue;
             }
         };
+        crashes.started();
         if let Ok(mut runtime) = shell.runtime.lock() {
             *runtime = Some(current.runtime.clone());
         }
@@ -800,27 +806,35 @@ fn supervise(
         {
             show_splash(app, "restarting");
         }
-        if !wait_after_crash(app, commands, &mut crashes) {
+        let delay = crashes.record(Instant::now());
+        if !wait_to_restart(app, commands, &mut crashes, delay, "failed") {
             break;
         }
     }
     app.exit(0);
 }
 
-/// Waits before the next start; after too many crashes, until the user asks
-/// to try again. False when the user quit meanwhile.
-fn wait_after_crash(app: &AppHandle, commands: &Receiver<Command>, crashes: &mut Crashes) -> bool {
+/// Waits before the next start. With no delay it has given up: the window says so (the splash's
+/// `gave_up` state), and it waits until the user asks to try again. False when the user quit
+/// meanwhile.
+fn wait_to_restart(
+    app: &AppHandle,
+    commands: &Receiver<Command>,
+    crashes: &mut Crashes,
+    delay: Option<Duration>,
+    gave_up: &str,
+) -> bool {
     let shell = app.state::<Shell>();
     if shell.quitting.load(Ordering::SeqCst) {
         return false;
     }
-    match crashes.record(Instant::now()) {
+    match delay {
         Some(delay) => match commands.recv_timeout(delay) {
             Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => false,
             Ok(Command::Retry) | Err(RecvTimeoutError::Timeout) => true,
         },
         None => {
-            show_splash(app, "failed");
+            show_splash(app, gave_up);
             if let Some(tray) = app.tray_by_id(TRAY) {
                 let _ = tray.set_tooltip(Some("Ringkeeper: not running"));
             }
