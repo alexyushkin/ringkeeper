@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from ringkeeper.adapters import smtp
+from ringkeeper.adapters.base import PlanLimitError, ToolError
 from ringkeeper.calls import Caller, ToolCall
 from ringkeeper.config import get_settings
 from ringkeeper.db import session_scope
@@ -31,6 +32,7 @@ from ringkeeper.models import (
     WorkerSession,
 )
 from ringkeeper.services import (
+    calls,
     decisions,
     holds,
     inbox,
@@ -310,3 +312,51 @@ async def test_the_card_edits_then_keeps_a_rule(owner: TestClient, vault: Vault)
     kept = owner.post(f"/decisions/{new}/remember", json=rule)
     assert kept.status_code == 201, kept.text
     assert owner.get(f"/decisions/{new}/try-it").json()["available"] is False  # not a routine
+
+
+@pytest.mark.usefixtures("server", "vault")
+async def test_a_refused_edit_says_why_and_changes_nothing(owner: TestClient) -> None:  # noqa: F811
+    first = await _held()
+    edit = {"fields": {"body": "Hi Anna, pay with 4242 4242 4242 4242"}}
+    refused = owner.post(f"/decisions/{first}/edit", json=edit)
+    assert refused.status_code == 422, refused.text
+    said = refused.json()["detail"]
+    assert said.startswith("Your edit wasn't saved: ")
+    assert "card number" in said
+    assert "4242" not in said
+    assert _decision(first).status is DecisionStatus.PENDING
+    with session_scope() as session:
+        session.scalars(select(Instance)).one().never = ["send_email"]
+    listed = owner.post(f"/decisions/{first}/edit", json={"fields": {"body": "Hi Anna."}})
+    assert listed.status_code == 422, listed.text
+    assert "never" in listed.json()["detail"]
+    assert _decision(first).status is DecisionStatus.PENDING
+
+
+@pytest.mark.usefixtures("server", "vault")
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        (ToolError("the key for this connection can't be read"), "can't be read"),
+        (
+            PlanLimitError("Your plan doesn't include sending."),
+            "Your plan doesn't include sending.",
+        ),
+    ],
+)
+async def test_an_edit_the_service_refuses_says_why(
+    owner: TestClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    error: ToolError,
+    said: str,
+) -> None:
+    first = await _held()
+
+    async def refuse(*_args: Any) -> str:
+        raise error
+
+    monkeypatch.setattr(calls, "edit_held", refuse)
+    answer = owner.post(f"/decisions/{first}/edit", json={"fields": {"body": "Hi Anna."}})
+    assert answer.status_code == 422, answer.text
+    assert said in answer.json()["detail"]
+    assert "tell the user" not in answer.json()["detail"]  # that part is for the agent

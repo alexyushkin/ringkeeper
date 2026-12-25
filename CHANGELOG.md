@@ -5,6 +5,14 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+- **Fixed: approving with an unsaved edit sent the agent's original text.** While you're editing an
+  approval's text, Approve is now off until you save or cancel, and so are Approve all and Post to
+  all when they include it. This was in every version since 0.1.0-beta.61.
+- **Fixed: an edit that Ringkeeper refuses now says why**, such as a card number in the text or an
+  action on the never list, instead of "Something went wrong inside Ringkeeper".
+- A routine's page updates its last 30 days as you answer its approvals, without a reload.
+- Links to dry runs look like links, and a paused routine's suggestion no longer offers pausing it.
+
 ## 0.1.0-beta.63 (2026-12-24)
 
 - **Fixed: a backup that reached Google Drive could be shown as failed** on a server install, when
