@@ -5,6 +5,8 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+## 0.1.0-beta.66 (2026-12-25)
+
 - **Fixed: the window could stay on "Starting Ringkeeper…" and never open** on a busy computer or
   one low on memory. A start that took over 90 seconds was stopped and begun again. It's now left to
   finish, the window says when it's taking longer than usual, and after 10 minutes it offers Try
