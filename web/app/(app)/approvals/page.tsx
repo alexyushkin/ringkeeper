@@ -43,6 +43,7 @@ export default function ApprovalsPage() {
   const [kind, setKind] = useState("");
   const [at, setAt] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string[]>([]); // cards whose text is being edited
   const decisions = usePaged<Decision>("decisions", { ...scope.query, kind, status: "pending", category: "approval", snoozed: false });
   const snoozed = usePaged<Decision>("decisions", { ...scope.query, kind, status: "pending", category: "approval", snoozed: true });
   const trusts = useApi<Trust[]>("trusts");
@@ -69,7 +70,7 @@ export default function ApprovalsPage() {
       } else if ((key === "a" || key === "d") && currentId) {
         const card = document.querySelector(`[data-decision="${currentId}"]`);
         const button = card?.querySelector<HTMLButtonElement>(`[data-${key === "a" ? "approve" : "deny"}] button`);
-        if (button?.disabled) card?.querySelector("input")?.focus(); // its name has to be typed
+        if (button?.disabled) card?.querySelector<HTMLElement>("[data-edit] textarea, input")?.focus(); // an open edit, or its name has to be typed
         else button?.click();
       }
     }
@@ -80,6 +81,8 @@ export default function ApprovalsPage() {
   useEffect(() => {
     if (currentId) document.querySelector(`[data-decision="${currentId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [currentId]);
+
+  const beingEdited = (group: Decision[]) => group.some((d) => editing.includes(d.id));
 
   async function approveAll(group: Decision[], typed: Record<string, string> = {}) {
     setError(null);
@@ -137,11 +140,20 @@ export default function ApprovalsPage() {
           const post = posts.get(decision.id); // the first of a post going to several accounts
           return (
             <div key={decision.id} data-decision={decision.id} className={`space-y-2 rounded-2xl ${decision.id === currentId && count > 1 ? "ring-2 ring-accent" : ""}`}>
-              {post ? <PostToAll post={post} title={title} onApprove={(typed) => void approveAll(post, typed)} /> : null}
+              {post ? <PostToAll post={post} title={title} editing={beingEdited(post)} onApprove={(typed) => void approveAll(post, typed)} /> : null}
               {first && group.length > 1 && !typed ? (
-                <Button onClick={() => void approveAll(group)}>Approve all {group.length} like this</Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button disabled={beingEdited(group)} onClick={() => void approveAll(group)}>
+                    Approve all {group.length} like this
+                  </Button>
+                  {beingEdited(group) ? <EditFirst /> : null}
+                </div>
               ) : null}
-              <DecisionCard decision={decision} onDone={() => { decisions.reload(); snoozed.reload(); }} />
+              <DecisionCard
+                decision={decision}
+                onDone={() => { decisions.reload(); snoozed.reload(); }}
+                onEditing={(id, open) => setEditing((ids) => [...ids.filter((one) => one !== id), ...(open ? [id] : [])])}
+              />
             </div>
           );
         })}
@@ -163,9 +175,14 @@ export default function ApprovalsPage() {
   );
 }
 
+/** Approving several at once waits for an open edit too: it would send that one's old text. */
+function EditFirst() {
+  return <p className="text-xs text-muted">You&apos;re editing one of these. Save or cancel it first.</p>;
+}
+
 /** One post going to several accounts: one button for all of them. A post that needs its
  * connection's name typed still does, here: one box each, as on its own card. */
-function PostToAll({ post, title, onApprove }: { post: Decision[]; title: (name: string) => string; onApprove: (typed: Record<string, string>) => void }) {
+function PostToAll({ post, title, editing, onApprove }: { post: Decision[]; title: (name: string) => string; editing: boolean; onApprove: (typed: Record<string, string>) => void }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const named = toType(post);
   const ready = named.every((d) => (typed[d.id] ?? "").trim() === d.instance);
@@ -182,7 +199,8 @@ function PostToAll({ post, title, onApprove }: { post: Decision[]; title: (name:
           onChange={(v) => setTyped((t) => ({ ...t, [d.id]: v }))}
         />
       ))}
-      <Button kind="primary" disabled={!ready} onClick={() => onApprove(Object.fromEntries(named.map((d) => [d.id, (typed[d.id] ?? "").trim()])))}>
+      {editing ? <EditFirst /> : null}
+      <Button kind="primary" disabled={!ready || editing} onClick={() => onApprove(Object.fromEntries(named.map((d) => [d.id, (typed[d.id] ?? "").trim()])))}>
         Post to all {post.length}
       </Button>
     </div>

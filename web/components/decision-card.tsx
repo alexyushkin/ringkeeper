@@ -139,12 +139,13 @@ function EmailShown({ email }: { email: Email }) {
   );
 }
 
-export function DecisionCard({ decision, onDone, inline = false }: { decision: Decision; onDone: () => void; inline?: boolean }) {
+export function DecisionCard({ decision, onDone, inline = false, onEditing }: { decision: Decision; onDone: () => void; inline?: boolean; onEditing?: (id: string, open: boolean) => void }) {
   const title = useConnectionTitles();
   const [text, setText] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false); // its text is open: approving would send the old words
   const payload = decision.payload ?? {};
   const destructive = typeof payload.destructive === "string" ? payload.destructive : null;
   // The send key answers a question. On a plan it asks for changes with the note: it
@@ -284,7 +285,7 @@ export function DecisionCard({ decision, onDone, inline = false }: { decision: D
           <TextArea label="Note (optional)" value={text} onChange={setText} rows={2} hint="Goes to the agent with your answer, e.g. why not, or what to do instead." />
           <div className="flex flex-wrap gap-2">
             <span data-approve>
-              <Button kind={destructive ? "danger" : "primary"} busy={busy === "approve"} disabled={Boolean(destructive) && confirm.trim() !== decision.instance} onClick={() => answer("approve", text)}>
+              <Button kind={destructive ? "danger" : "primary"} busy={busy === "approve"} disabled={editing || (Boolean(destructive) && confirm.trim() !== decision.instance)} onClick={() => answer("approve", text)}>
                 Approve
               </Button>
             </span>
@@ -293,9 +294,19 @@ export function DecisionCard({ decision, onDone, inline = false }: { decision: D
                 Deny
               </Button>
             </span>
-            <EditText key={decision.id} id={decision.id} fields={decision.editable ?? []} onEdited={onDone} />
+            {editing ? <p className="self-center text-xs text-muted">Save or cancel your edit to approve.</p> : null}
+            <EditText
+              key={decision.id}
+              id={decision.id}
+              fields={decision.editable ?? []}
+              onEdited={onDone}
+              onOpen={(open) => {
+                setEditing(open);
+                onEditing?.(decision.id, open);
+              }}
+            />
             {destructive || decision.tool === "revert_change" || decision.trustable === false || typeof payload.edited_from === "string" ? null : (
-              <Button kind="ghost" busy={busy === "trust"} onClick={() => void trustAndApprove()}>
+              <Button kind="ghost" busy={busy === "trust"} disabled={editing} onClick={() => void trustAndApprove()}>
                 Approve, and trust this in {projectName(decision.project)} for 1 hour
               </Button>
             )}

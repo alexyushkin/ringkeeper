@@ -40,7 +40,7 @@ function ResultsSection({ results, paused, onEdit, onPause }: { results: Routine
       <p className="mt-2 text-xs text-muted">What you did with each change it asked you to approve. Ignored ran out with no answer. The cost is the model&apos;s own estimate for all its runs, dry runs included; it isn&apos;t a bill.</p>
       {results.review ? (
         <Alert tone="warn">
-          Fewer than half of its last {results.total} were accepted as is. It may be worth changing its instructions, or pausing it. Nothing changes unless you do.
+          Fewer than half of its last {results.total} were accepted as is. It may be worth changing its instructions{paused ? " before you turn it back on" : ", or pausing it"}. Nothing changes unless you do.
           <span className="mt-2 flex gap-2">
             <Button kind="secondary" onClick={onEdit}>
               Edit
@@ -66,13 +66,15 @@ export function RoutineView({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Its results (the last 30 days) come with the routine: a run or an answer changes them.
   useLive((event) => {
     if (event.type === "task") runs.reload();
     if (event.type === "approval") pending.reload();
+    if (event.type === "task" || event.type === "approval") routine.reload();
   });
 
-  if (routine.error) return <Alert>{routine.error}</Alert>;
-  if (!routine.data) return <Loading />;
+  // A refresh that fails keeps the page (and an edit open on it), with the error on top.
+  if (!routine.data) return routine.error ? <Alert>{routine.error}</Alert> : <Loading />;
   const r = routine.data;
   const waiting = pending.data ?? [];
 
@@ -129,7 +131,7 @@ export function RoutineView({ id }: { id: string }) {
         </ConfirmButton>
       </div>
       {notice ? <Alert tone="good">{notice}</Alert> : null}
-      {error ? <Alert>{error}</Alert> : null}
+      {(error ?? routine.error) ? <Alert>{error ?? routine.error}</Alert> : null}
       {r.paused ? <p className="mb-4 text-sm text-muted">Paused: it runs only when you press Test run. Turn it on when the result looks right.</p> : null}
 
       {editing && agents.data ? (
@@ -318,7 +320,7 @@ function TriggerSection({ id, numbers, onRan }: { id: string; numbers: TriggerNu
       {dry ? (
         dry.task_id ? (
           <Alert tone="good">
-            Dry run started: <Link href={taskHref(dry.task_id)}>its task</Link> lists what it would have done.
+            Dry run started: <Link href={taskHref(dry.task_id)} className="underline">its task</Link> lists what it would have done.
           </Alert>
         ) : (
           <Alert>Not started: {dry.skipped}</Alert>
@@ -340,7 +342,7 @@ function TriggerSection({ id, numbers, onRan }: { id: string; numbers: TriggerNu
                   {e.task ? (
                     <>
                       {" · "}
-                      <Link href={taskHref(e.task)}>the run</Link>
+                      <Link href={taskHref(e.task)} className="underline">the run</Link>
                     </>
                   ) : null}
                   {e.link ? (

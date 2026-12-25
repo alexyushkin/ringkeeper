@@ -93,6 +93,10 @@ the words the action sends or saves: an email's subject and body, a post's text,
 Who it goes to, what it acts on, and which tool and connection do it can't be edited here: for
 those, deny it with a note.
 
+While the editor is open, **Approve** is off, so an edit you haven't saved can't be lost by approving
+the agent's version. Save it, or press **Cancel** to drop it. If a check refuses your edit, the card
+says why and nothing changes.
+
 **Save** doesn't run anything. The edited version is a new approval in the old one's place, checked
 again from the start as if the agent had asked: the connection's link and never list, the
 client's Look only setting, card and bank numbers, the service's own checks, and whether it needs

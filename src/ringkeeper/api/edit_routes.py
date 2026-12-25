@@ -4,9 +4,10 @@ and Try it on up to 5 of the routine's past cases, cost first."""
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
+from ringkeeper.adapters.base import PlanLimitError, ToolError
 from ringkeeper.api.auth import AdminDep
 from ringkeeper.api.deps import OWNER, SessionDep, WriteSessionDep, require_owner
 from ringkeeper.config import get_settings
@@ -14,6 +15,7 @@ from ringkeeper.db import session_scope
 from ringkeeper.errors import RuleViolationError
 from ringkeeper.models import Agent, Task
 from ringkeeper.schemas import Input
+from ringkeeper.scrub import scrub
 from ringkeeper.services import admin_audit, calls, decisions, memory, try_it
 from ringkeeper.vault import get_vault
 
@@ -28,8 +30,13 @@ class EditIn(Input):
 
 @router.post("/decisions/{decision_id}/edit")
 async def edit_decision(decision_id: str, data: EditIn) -> dict[str, Any]:
-    """The edited version waits for approval in its place; the one it replaces closes."""
-    edited = await calls.edit_held(decision_id, data.fields, get_vault())
+    """The edited version waits for approval in its place; the one it replaces closes. One a
+    check refuses changes nothing, and says why."""
+    try:
+        edited = await calls.edit_held(decision_id, data.fields, get_vault())
+    except (calls.RefusalError, ToolError) as error:
+        why = error.shown if isinstance(error, PlanLimitError) else str(error)
+        raise HTTPException(422, detail=scrub(f"Your edit wasn't saved: {why}")) from None
     with session_scope() as session:
         decision = decisions.get_decision(session, edited)
         who = _learn(session, edited)

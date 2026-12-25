@@ -25,6 +25,21 @@ with session_scope() as session:
 `);
 }
 
+/** An email held for approval, asked for by a session with no task. */
+function holdEmail(body: string): string {
+  return python(`
+from ringkeeper.calls import Caller, ToolCall
+from ringkeeper.db import session_scope
+from ringkeeper.models import InstanceType
+from ringkeeper.services import decisions
+call = ToolCall(caller=Caller("acme-web", "e2e-session", "e2e-token"), service=InstanceType.MAILBOX,
+                tool="send_email", instance="acme-mail",
+                args={"to": ["anna@acme.example"], "subject": "Your invoice", "body": ${JSON.stringify(body)}})
+with session_scope() as session:
+    print(decisions.hold(session, call, "acme-mail").id)
+`);
+}
+
 function decisionStatus(id: string): string {
   return python(`
 from ringkeeper.db import session_scope
@@ -126,6 +141,28 @@ test("the whole app on a fresh stack", async ({ page }) => {
     await approve.click();
     await waitFor(() => decisionStatus(destructive), "executed");
     expect(demoSql("acme_prod", "SELECT count(*) FROM customers WHERE name = 'Tunnel Paint Co'")).toBe("0");
+  });
+
+  await test.step("an open edit can't be approved past", async () => {
+    const email = holdEmail("The agent's words");
+    await page.goto("/approvals");
+    const card = page.locator(`[id="${email}"]`).locator("..");
+    const approve = card.getByRole("button", { name: "Approve", exact: true });
+    const trust = card.getByRole("button", { name: /^Approve, and trust this/ });
+    await expect(approve).toBeEnabled();
+    await card.getByRole("button", { name: "Edit text" }).click();
+    await card.getByLabel("Body").fill("My words, not saved yet");
+    await expect(approve).toBeDisabled();
+    await expect(trust).toBeDisabled();
+    await expect(card.getByText("Save or cancel your edit to approve.")).toBeVisible();
+    await card.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(approve).toBeEnabled();
+    // Cancel drops what was typed.
+    await card.getByRole("button", { name: "Edit text" }).click();
+    await expect(card.getByLabel("Body")).toHaveValue("The agent's words");
+    await card.getByRole("button", { name: "Cancel", exact: true }).click();
+    await card.getByRole("button", { name: "Deny", exact: true }).click();
+    await waitFor(() => decisionStatus(email), "denied");
   });
 
   await test.step("opening a transcript", async () => {

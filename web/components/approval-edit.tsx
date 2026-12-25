@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Link from "@/components/link";
 import { Alert, Button, Select, TextArea } from "@/components/ui";
@@ -24,11 +24,21 @@ function labelOf(path: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function EditText({ id, fields, onEdited }: { id: string; fields: Editable[]; onEdited: () => void }) {
+/** `onOpen` hears when the editor opens and closes: while it's open, nothing may approve this
+ * one, since that would send the text as it was and drop what's typed here. */
+export function EditText({ id, fields, onEdited, onOpen }: { id: string; fields: Editable[]; onEdited: () => void; onOpen: (open: boolean) => void }) {
+  const original = () => Object.fromEntries(fields.map((f) => [f.path, f.value]));
   const [open, setOpen] = useState(false);
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.path, f.value])));
+  const [values, setValues] = useState<Record<string, string>>(original);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const tell = useRef(onOpen);
+  tell.current = onOpen;
+  useEffect(() => {
+    if (!open) return;
+    tell.current(true);
+    return () => tell.current(false); // closed, or the card went away
+  }, [open]);
   if (!fields.length) return null;
   if (!open) {
     return (
@@ -38,6 +48,12 @@ export function EditText({ id, fields, onEdited }: { id: string; fields: Editabl
     );
   }
   const changed = Object.fromEntries(fields.filter((f) => values[f.path] !== f.value).map((f) => [f.path, values[f.path] ?? ""]));
+
+  function cancel() {
+    setValues(original());
+    setError(null);
+    setOpen(false);
+  }
 
   async function save() {
     setBusy(true);
@@ -63,7 +79,7 @@ export function EditText({ id, fields, onEdited }: { id: string; fields: Editabl
         <Button kind="primary" busy={busy} disabled={!Object.keys(changed).length} onClick={() => void save()}>
           Save
         </Button>
-        <Button kind="ghost" onClick={() => setOpen(false)}>
+        <Button kind="ghost" disabled={busy} onClick={cancel}>
           Cancel
         </Button>
       </div>
@@ -138,7 +154,7 @@ export function LearnFromEdit({ id, agent }: { id: string; agent: string | null 
             started ? (
               <ul className="space-y-1 text-sm">
                 {started.map((one, n) => (
-                  <li key={n}>{one.task_id ? <Link href={taskHref(one.task_id)}>Dry run {n + 1}</Link> : `Skipped: ${one.skipped}`}</li>
+                  <li key={n}>{one.task_id ? <Link href={taskHref(one.task_id)} className="text-accent">Dry run {n + 1} ›</Link> : `Skipped: ${one.skipped}`}</li>
                 ))}
               </ul>
             ) : (
