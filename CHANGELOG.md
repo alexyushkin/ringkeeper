@@ -5,6 +5,8 @@ publishes it as the release notes and the app shows it with the update.
 
 ## Unreleased
 
+## 0.1.0-beta.67 (2026-12-25)
+
 - **A made-up client in every example.** Forms, Help and the docs now use Granite Inkworks LLC and
   graniteink.example.
 
